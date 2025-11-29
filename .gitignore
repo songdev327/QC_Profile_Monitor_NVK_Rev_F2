@@ -1,0 +1,9 @@
+node_modules/
+api/uploads/
+api/uploadproduction/
+*.pdf
+*.zip
+*.rar
+dist/
+build/
+.cache/
