@@ -1,0 +1,111 @@
+#qc-equipment-system-1{
+    width: 80%;
+    background: rgb(18, 147, 245);
+    padding: 0.7rem 0.7rem 0.7rem 0.7rem;
+    border-radius: 5px;
+    box-shadow: 2px 2px 2px 3px rgb(88, 87, 87);
+    color: white;
+  }
+#qc-equipment-system-2{
+    width: 80%;
+    background: yellow;
+    padding: 0.7rem 0.7rem 0.7rem 0.7rem;
+    border-radius: 5px;
+    box-shadow: 2px 2px 2px 3px rgb(88, 87, 87);
+    color: rgb(6, 6, 6);
+  }
+  #register-member-2{
+    width: 50%;
+    background: yellow;
+    padding: 0.8rem 0.8rem 0.8rem 0.8rem;
+    border-radius: 5px;
+    box-shadow: 2px 2px 2px 1px rgb(88, 87, 87);
+    color: rgb(6, 6, 6);
+    font-size: 1.8rem;
+   }
+   .status-qcEqm{
+    background-color: yellow;
+    padding: 10px;
+    border-radius: 5px;
+    border: solid rgb(183, 183, 183) 1px;
+   }
+  #table-product-history{
+    background-color: black ;
+    color: white;
+  }
+#search {
+  background-color: blue;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  font-size: 16px;
+  transition: transform 0.2s, box-shadow 0.2s;
+  /* เพิ่ม transition สำหรับการเปลี่ยนแปลงที่นุ่มนวล */
+}
+
+/* สไตล์เมื่อเมาส์วางอยู่เหนือปุ่ม */
+#search:hover {
+  transform: translateY(-5px);
+  /* ทำให้ปุ่มลอยขึ้น 5px */
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.562);
+  /* เพิ่มเงาเพื่อให้ดูเหมือนลอยขึ้น */
+}
+#clear {
+  background-color:red;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  font-size: 16px;
+  transition: transform 0.2s, box-shadow 0.2s;
+  /* เพิ่ม transition สำหรับการเปลี่ยนแปลงที่นุ่มนวล */
+}
+
+/* สไตล์เมื่อเมาส์วางอยู่เหนือปุ่ม */
+#clear:hover {
+  transform: translateY(-5px);
+  /* ทำให้ปุ่มลอยขึ้น 5px */
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.562);
+  /* เพิ่มเงาเพื่อให้ดูเหมือนลอยขึ้น */
+}
+#export {
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  font-size: 16px;
+  transition: transform 0.2s, box-shadow 0.2s;
+  /* เพิ่ม transition สำหรับการเปลี่ยนแปลงที่นุ่มนวล */
+}
+
+/* สไตล์เมื่อเมาส์วางอยู่เหนือปุ่ม */
+#export:hover {
+  transform: translateY(-5px);
+  /* ทำให้ปุ่มลอยขึ้น 5px */
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.562);
+  /* เพิ่มเงาเพื่อให้ดูเหมือนลอยขึ้น */
+}
+
+#login-setting-qc{
+  background-color: rgb(248, 250, 129);
+}
+
+.update-part-name{
+  background-color:rgb(4, 122, 249);
+  padding: 10px 20px;
+  text-align: center;
+  box-shadow: 1px 3px 3px 2px;
+  color: white;
+}
+#userLogin{
+  border: white;
+  color: white;
+}
+#userLoginQC{
+  background-color: rgb(248, 250, 129);
+  border: rgb(248, 250, 129);
+  color:rgb(248, 250, 129);
+}
+#userLogin-addmachine{
+  border: white;
+  background-color: rgb(247, 248, 249);
+  color:rgb(247, 248, 249);
+}
