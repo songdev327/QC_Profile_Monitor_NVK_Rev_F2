@@ -23,8 +23,6 @@ const path = require("path");   // ⭐ เพิ่มบรรทัดนี�
 app.post("/productImage/insert", Service.isLogin, async (req, res) => {
 
   try {
-    // return res.send('ok')// Test ดูค่า
-    //  const { status,mesering } = req.body
 
     const myDate = new Date();
     const y = myDate.getFullYear();

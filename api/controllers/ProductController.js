@@ -8,6 +8,25 @@ const ProductInputSpecModel = require('../models/ProductInputSpecModel');
 
 const ProductInputAfterSetModel = require("../models/ProductInputAfterSetModel"); // ← path ตามจริงของคุณ
 
+// const cleanUndefined = (obj) => {
+//   if (obj === null || typeof obj !== 'object') {
+//     return obj;
+//   }
+//   Object.keys(obj).forEach(key => {
+//     if (obj[key] === undefined) {
+//       delete obj[key];
+//     }
+//   });
+//   return obj;
+// };
+
+function cleanUndefined(obj) {
+  Object.keys(obj).forEach(key => {
+    if (obj[key] === undefined) delete obj[key];
+  });
+  return obj;
+}
+
 app.post("/product/insert", Service.isLogin, async (req, res) => {
   try {
     let payload = req.body;
@@ -538,253 +557,126 @@ app.post("/product/update", Service.isLogin, async (req, res) => {
   }
 });
 
-// app.post("/product/updateDetailNg", Service.isLogin, async (req, res) => {
-//   try {
-//     let payload = req.body;
 
-//     let updateData = { ...payload };  // คัดลอก payload
-
-//     if (payload.contour !== 'NG(Drawing)' && payload.contour !== 'Over target' && payload.contour !== 'Under target') {
-//       // ถ้า contour ไม่ใช่ 'NG' จะไม่อัปเดตฟิลด์ contour_ng_target_spec และ contour_ng_drawing_spec
-//       delete updateData.contour_ng_target_spec;
-//       delete updateData.contour_ng_drawing_spec;
-//       delete updateData.contour_over_target;
-//       delete updateData.contour_under_target;
-//     }
-
-//     // ✅ รายชื่อ field ที่ต้องต่อค่าเดิม
-//     const fields = [
-//       "detail_ng_afterset",
-//       "detail_ng_afterset2",
-//       "detail_ng_afterset3",
-//       "detail_ng_afterset4",
-//       "detail_ng_afterset5",
-//       "detail_ng_afterset6",
-//       "detail_ng_afterset7"
-//     ];
-
-//     // ✅ ดึงข้อมูล product เดิมจากฐานข้อมูล
-//     const existingProduct = await ProductModel.findByPk(payload.id);
-
-//     fields.forEach((field) => {
-//       const newValue = payload[field];
-
-//       // ✅ ตรวจสอบเฉพาะ field ที่ถูกส่งมาจาก frontend และมีค่า
-//       if (Object.hasOwn(payload, field) && newValue && newValue.trim() !== "") {
-//         const existingValue = existingProduct[field];
-
-//         console.log(`🟨 [${field}]`);
-//         console.log(`  ➤ existing value: '${existingValue}'`);
-//         console.log(`  ➤ new value     : '${newValue}'`);
-
-
-//         if (existingValue && existingValue.trim() !== "") {
-//           updateData[field] = existingValue + ", " + newValue;
-//         } else {
-//           updateData[field] = newValue;
-//         }
-
-//         console.log(`  ✅ update value : '${updateData[field]}'`);
-
-//       } else {
-//         // ❗ ถ้าไม่มีใน payload เลย → แปลว่า frontend ไม่ต้องการอัปเดต
-//         delete updateData[field];
-
-//         console.log(`❌ [${field}] not included in payload or empty → will NOT be updated`);
-
-//       }
-//     });
-
-//     // ทำการอัปเดตข้อมูลในฐานข้อมูลตาม id ที่ได้รับ
-//     await ProductModel.update(updateData, {
-//       where: {
-//         id: payload.id,
-//       },
-//     });
-
-//     res.send({ message: "success" });
-//   } catch (e) {
-//     res.status(500).send({ message: e.message });
-//     console.error("Error updating product:", e);  // แสดงข้อผิดพลาดที่เกิดขึ้น
-//   }
-// });
 
 
 app.put("/product/updateDetailNg/:id", Service.isLogin, async (req, res) => {
-
   try {
     const id = req.params.id;
-    // ดึงเฉพาะ field ที่เกี่ยวกับ Contour
-    const {
-      contour,
-      contour_ng_target_spec,
-      contour_ng_drawing_spec,
-      contour_over_target,
-      contour_under_target,
-    } = req.body;
+    const contour = req.body.contour;
 
-    const updateData = {}; // ✅ ไม่ spread req.body
+    // ⭐ เพิ่มฟิลด์เฉพาะที่ผู้ใช้เลือก
+    let updateData = { contour };
 
-    const existingProduct = await ProductModel.findByPk(id);
-    if (!existingProduct) {
-      return res.status(404).send({ message: "Product not found" });
+    if (contour === "NG(Drawing)") {
+      updateData.contour_ng_target_spec = req.body.contour_ng_target_spec || null;
+      updateData.contour_ng_drawing_spec = req.body.contour_ng_drawing_spec || null;
+
+    } else if (contour === "Over target") {
+      updateData.contour_over_target = req.body.contour_over_target || null;
+
+    } else if (contour === "Under target") {
+      updateData.contour_under_target = req.body.contour_under_target || null;
     }
 
-    // --------- จัดการเฉพาะ Contour + NG detail ----------
-    if (typeof contour !== "undefined") {
-      updateData.contour = contour;
+    // ⭐ ลบ undefined เพื่อไม่ให้ค่าอื่นถูกล้าง
+    updateData = cleanUndefined(updateData);
 
-      if (contour === "NG(Drawing)") {
-        updateData.contour_ng_target_spec  = contour_ng_target_spec || null;
-        updateData.contour_ng_drawing_spec = contour_ng_drawing_spec || null;
-    
+    const [affected] = await ProductModel.update(updateData, { where: { id } });
 
-      } else if (contour === "Over target") {
-        updateData.contour_over_target     = contour_over_target || null;
-
-
-      } else if (contour === "Under target") {
-        updateData.contour_under_target    = contour_under_target || null;
-
-      } else {
-
-      }
+    if (!affected) {
+      return res.status(404).send({ message: "ไม่พบข้อมูลสำหรับอัปเดต" });
     }
 
-    // ถ้าไม่มีอะไรต้องอัปเดตเลย
-    if (Object.keys(updateData).length === 0) {
-      return res.send({ message: "no change" });
-    }
 
-    const [affectedRows] = await ProductModel.update(updateData, {
-      where: { id },
-    });
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
 
-    console.log("✅ Rows affected:", affectedRows);
-    res.send({ message: "success" });
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData);
+
+    res.send({ message: "success", data: updatedData });
+
   } catch (e) {
-    console.error("Error updating product:", e);
     res.status(500).send({ message: e.message });
   }
-
 });
 
 
-
 app.put("/product/updateDetailNgSulfcom/:id", Service.isLogin, async (req, res) => {
-
- try {
+  try {
     const id = req.params.id;
-    // ดึงเฉพาะ field ที่เกี่ยวกับ Sulfcom
-    const {
-      sulfcom,
-      sulfcom_ng_target_spec,
-      sulfcom_ng_drawing_spec,
-      sulfcom_over_target,
-      sulfcom_under_target,
-    } = req.body;
+    const sulfcom = req.body.sulfcom;
 
-    const updateData = {}; // ✅ ไม่ spread req.body
+    let updateData = { sulfcom };
 
-    const existingProduct = await ProductModel.findByPk(id);
-    if (!existingProduct) {
-      return res.status(404).send({ message: "Product not found" });
+    if (sulfcom === "NG(Drawing)") {
+      updateData.sulfcom_ng_target_spec = req.body.sulfcom_ng_target_spec || null;
+      updateData.sulfcom_ng_drawing_spec = req.body.sulfcom_ng_drawing_spec || null;
+
+    } else if (sulfcom === "Over target") {
+      updateData.sulfcom_over_target = req.body.sulfcom_over_target || null;
+
+    } else if (sulfcom === "Under target") {
+      updateData.sulfcom_under_target = req.body.sulfcom_under_target || null;
     }
 
-    // --------- จัดการเฉพาะ Sulfcom + NG detail ----------
-    if (typeof sulfcom !== "undefined") {
-      updateData.sulfcom = sulfcom;
+    updateData = cleanUndefined(updateData);
 
-      if (sulfcom === "NG(Drawing)") {
-        updateData.sulfcom_ng_target_spec  = sulfcom_ng_target_spec || null;
-        updateData.sulfcom_ng_drawing_spec = sulfcom_ng_drawing_spec || null;
-    
-
-      } else if (sulfcom === "Over target") {
-        updateData.sulfcom_over_target     = sulfcom_over_target || null;
+    const [affected] = await ProductModel.update(updateData, { where: { id } });
 
 
-      } else if (sulfcom === "Under target") {
-        updateData.sulfcom_under_target    = sulfcom_under_target || null;
 
-      } else {
-
-      }
+    if (!affected) {
+      return res.status(404).send({ message: "ไม่พบข้อมูลสำหรับอัปเดต" });
     }
 
-    // ถ้าไม่มีอะไรต้องอัปเดตเลย
-    if (Object.keys(updateData).length === 0) {
-      return res.send({ message: "no change" });
-    }
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
 
-    const [affectedRows] = await ProductModel.update(updateData, {
-      where: { id },
-    });
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData);
 
-    console.log("✅ Rows affected:", affectedRows);
-    res.send({ message: "success" });
+    res.send({ message: "success", data: updatedData });
+
   } catch (e) {
-    console.error("Error updating product:", e);
     res.status(500).send({ message: e.message });
   }
-
 });
 
 
 app.put("/product/updateDetailNgRoncom/:id", Service.isLogin, async (req, res) => {
-
- try {
+  try {
     const id = req.params.id;
-    // ดึงเฉพาะ field ที่เกี่ยวกับ roncom
-    const {
-      roncom,
-      roncom_ng_target_spec,
-      roncom_ng_drawing_spec,
-      roncom_over_target,
-      roncom_under_target,
-    } = req.body;
+    const roncom = req.body.roncom;
 
-    const updateData = {}; // ✅ ไม่ spread req.body
+    let updateData = { roncom };
 
-    const existingProduct = await ProductModel.findByPk(id);
-    if (!existingProduct) {
-      return res.status(404).send({ message: "Product not found" });
+    if (roncom === "NG(Drawing)") {
+      updateData.roncom_ng_target_spec = req.body.roncom_ng_target_spec || null;
+      updateData.roncom_ng_drawing_spec = req.body.roncom_ng_drawing_spec || null;
+
+    } else if (roncom === "Over target") {
+      updateData.roncom_over_target = req.body.roncom_over_target || null;
+
+    } else if (roncom === "Under target") {
+      updateData.roncom_under_target = req.body.roncom_under_target || null;
     }
 
-    // --------- จัดการเฉพาะ roncom + NG detail ----------
-    if (typeof roncom !== "undefined") {
-      updateData.roncom = roncom;
+    updateData = cleanUndefined(updateData);
 
-      if (roncom === "NG(Drawing)") {
-        updateData.roncom_ng_target_spec  = roncom_ng_target_spec || null;
-        updateData.roncom_ng_drawing_spec = roncom_ng_drawing_spec || null;
-    
+    const [affected] = await ProductModel.update(updateData, { where: { id } });
 
-      } else if (roncom === "Over target") {
-        updateData.roncom_over_target     = roncom_over_target || null;
-
-
-      } else if (roncom === "Under target") {
-        updateData.roncom_under_target    = roncom_under_target || null;
-
-      } else {
-
-      }
+    if (!affected) {
+      return res.status(404).send({ message: "ไม่พบข้อมูลสำหรับอัปเดต" });
     }
 
-    // ถ้าไม่มีอะไรต้องอัปเดตเลย
-    if (Object.keys(updateData).length === 0) {
-      return res.send({ message: "no change" });
-    }
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
 
-    const [affectedRows] = await ProductModel.update(updateData, {
-      where: { id },
-    });
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData);
 
-    console.log("✅ Rows affected:", affectedRows);
-    res.send({ message: "success" });
+    res.send({ message: "success", data: updatedData });
+
   } catch (e) {
-    console.error("Error updating product:", e);
     res.status(500).send({ message: e.message });
   }
 
@@ -793,62 +685,46 @@ app.put("/product/updateDetailNgRoncom/:id", Service.isLogin, async (req, res) =
 
 app.put("/product/updateDetailNgI_series/:id", Service.isLogin, async (req, res) => {
 
- try {
+  try {
     const id = req.params.id;
-    // ดึงเฉพาะ field ที่เกี่ยวกับ i_series
-    const {
-      i_series,
-      i_series_ng_target_spec,
-      i_series_ng_drawing_spec,
-      i_series_over_target,
-      i_series_under_target,
-    } = req.body;
+    const i_series = req.body.i_series;
 
-    const updateData = {}; // ✅ ไม่ spread req.body
+    let updateData = { i_series };
+    // เริ่มทำต่อจากตรงนี้ 12-02-26
 
-    const existingProduct = await ProductModel.findByPk(id);
-    if (!existingProduct) {
-      return res.status(404).send({ message: "Product not found" });
+    if (i_series === "NG(Drawing)") {
+      updateData.i_series_ng_target_spec = req.body.i_series_ng_target_spec || null;
+      updateData.i_series_ng_drawing_spec = req.body.i_series_ng_drawing_spec || null;
+
+    } else if (i_series === "Over target") {
+      updateData.i_series_over_target = req.body.i_series_over_target || null;
+
+    } else if (i_series === "Under target") {
+      updateData.i_series_under_target = req.body.i_series_under_target || null;
     }
 
-    // --------- จัดการเฉพาะ i_series + NG detail ----------
-    if (typeof i_series !== "undefined") {
-      updateData.i_series = i_series;
+    updateData = cleanUndefined(updateData);
 
-      if (i_series === "NG(Drawing)") {
-        updateData.i_series_ng_target_spec  = i_series_ng_target_spec || null;
-        updateData.i_series_ng_drawing_spec = i_series_ng_drawing_spec || null;
-    
+    const [affected] = await ProductModel.update(updateData, { where: { id } });
 
-      } else if (i_series === "Over target") {
-        updateData.i_series_over_target     = i_series_over_target || null;
-
-
-      } else if (i_series === "Under target") {
-        updateData.i_series_under_target    = i_series_under_target || null;
-
-      } else {
-
-      }
+    if (!affected) {
+      return res.status(404).send({ message: "ไม่พบข้อมูลสำหรับอัปเดต" });
     }
 
-    // ถ้าไม่มีอะไรต้องอัปเดตเลย
-    if (Object.keys(updateData).length === 0) {
-      return res.send({ message: "no change" });
-    }
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
 
-    const [affectedRows] = await ProductModel.update(updateData, {
-      where: { id },
-    });
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData);
 
-    console.log("✅ Rows affected:", affectedRows);
-    res.send({ message: "success" });
+    res.send({ message: "success", data: updatedData });
+
   } catch (e) {
-    console.error("Error updating product:", e);
     res.status(500).send({ message: e.message });
   }
 
 });
+
+
 
 
 app.post("/product/updateDetailProjector", Service.isLogin, async (req, res) => {
@@ -1008,11 +884,11 @@ app.post("/product/ProductMC_TCF", Service.isLogin, async (req, res) => {
       },
     };
 
-   
+
     if (machine && machine.trim() !== "") {
       whereCondition.machine = { [Op.eq]: machine };
     } else {
-      
+
       whereCondition.machine = { [Op.like]: "TCF-%" };
     }
 
@@ -1051,11 +927,11 @@ app.post("/product/ProductMC_TD", Service.isLogin, async (req, res) => {
       },
     };
 
-   
+
     if (machine && machine.trim() !== "") {
       whereCondition.machine = { [Op.eq]: machine };
     } else {
-    
+
       whereCondition.machine = { [Op.like]: "TD-%" };
     }
 
@@ -1094,11 +970,11 @@ app.post("/product/ProductMC_SB", Service.isLogin, async (req, res) => {
       },
     };
 
-    
+
     if (machine && machine.trim() !== "") {
       whereCondition.machine = { [Op.eq]: machine };
     } else {
-      
+
       whereCondition.machine = { [Op.like]: "SB-%" };
     }
 
@@ -1330,7 +1206,7 @@ app.post('/product/updateProductInputSpecRoncom', async (req, res) => {
     res.status(500).json({ message: "Error updating ProductInputSpecModel" });
   }
 });
-app.post('/product/updateProductInputSpecI_series', async (req, res) => {
+app.put('/product/updateProductInputSpecI_series', async (req, res) => {
   try {
     const specs = req.body;
 
@@ -1413,13 +1289,13 @@ app.post("/product/insertAftersetDetail", Service.isLogin, async (req, res) => {
     // ตรวจสอบและตั้งค่า default values หากไม่มีข้อมูล
     aftersetRows.forEach(row => {
       row.productId = row.productId,
-      row.shift = row.shift,
-      row.model = row.model,
-      row.process = row.process,
-      row.machine = row.machine,
-      row.tool_no = row.tool_no,
-      row.reject_count = row.reject_count,
-      row.name_setter = row.name_setter
+        row.shift = row.shift,
+        row.model = row.model,
+        row.process = row.process,
+        row.machine = row.machine,
+        row.tool_no = row.tool_no,
+        row.reject_count = row.reject_count,
+        row.name_setter = row.name_setter
 
     });
 
@@ -1504,6 +1380,205 @@ app.put("/product/updateAftersetDetail", Service.isLogin, async (req, res) => {
     res.status(500).send({ message: "Server Error: " + e.message });
   }
 });
+
+
+app.put("/product/updateAfterSet1", Service.isLogin, async (req, res) => {
+  try {
+    const { id, nameafterset, dateafterset, timeafterset, afterset } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ อัปเดตเฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      { nameafterset, dateafterset, timeafterset, afterset },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData); // จะใช้ชื่อ event เดียวกันก็ได้
+    // หรือแยก event เฉพาะ: io.emit("afterSetUpdated", updatedData);
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterSet1:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterSet2", Service.isLogin, async (req, res) => {
+  try {
+    const { id, nameafterset2, dateafterset2, timeafterset2, afterset2 } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ อัปเดตเฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      { nameafterset2, dateafterset2, timeafterset2, afterset2 },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData); // จะใช้ชื่อ event เดียวกันก็ได้
+    // หรือแยก event เฉพาะ: io.emit("afterSetUpdated", updatedData);
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterSet2:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterSet3", Service.isLogin, async (req, res) => {
+  try {
+    const { id, nameafterset3, dateafterset3, timeafterset3, afterset3 } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ อัปเดตเฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      { nameafterset3, dateafterset3, timeafterset3, afterset3 },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData); // จะใช้ชื่อ event เดียวกันก็ได้
+    // หรือแยก event เฉพาะ: io.emit("afterSetUpdated", updatedData);
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterSet3:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterSet4", Service.isLogin, async (req, res) => {
+  try {
+    const { id, nameafterset4, dateafterset4, timeafterset4, afterset4 } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ อัปเดตเฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      { nameafterset4, dateafterset4, timeafterset4, afterset4 },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData); // จะใช้ชื่อ event เดียวกันก็ได้
+    // หรือแยก event เฉพาะ: io.emit("afterSetUpdated", updatedData);
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterSet4:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterSet5", Service.isLogin, async (req, res) => {
+  try {
+    const { id, nameafterset5, dateafterset5, timeafterset5, afterset5 } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ อัปเดตเฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      { nameafterset5, dateafterset5, timeafterset5, afterset5 },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData); // จะใช้ชื่อ event เดียวกันก็ได้
+    // หรือแยก event เฉพาะ: io.emit("afterSetUpdated", updatedData);
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterSet5:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterSet6", Service.isLogin, async (req, res) => {
+  try {
+    const { id, nameafterset6, dateafterset6, timeafterset6, afterset6 } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ อัปเดตเฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      { nameafterset6, dateafterset6, timeafterset6, afterset6 },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData); // จะใช้ชื่อ event เดียวกันก็ได้
+    // หรือแยก event เฉพาะ: io.emit("afterSetUpdated", updatedData);
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterSet6:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterSet7", Service.isLogin, async (req, res) => {
+  try {
+    const { id, nameafterset7, dateafterset7, timeafterset7, afterset7 } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ อัปเดตเฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      { nameafterset7, dateafterset7, timeafterset7, afterset7 },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    io.emit("productUpdated", updatedData); // จะใช้ชื่อ event เดียวกันก็ได้
+    // หรือแยก event เฉพาะ: io.emit("afterSetUpdated", updatedData);
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterSet7:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+
 
 
 app.put("/product/updateAftersetDetailProduct", Service.isLogin, async (req, res) => {
@@ -1616,11 +1691,11 @@ app.put("/product1/updateAftersetDetailProduct1", Service.isLogin, async (req, r
         // machine: row.machine || "",
         // name_setter: row.name_setter || "",
 
-      
-        nameafterset: row.nameafterset || "",  
-        afterset: row.afterset || "",     
+
+        nameafterset: row.nameafterset || "",
+        afterset: row.afterset || "",
         reject_spec: row.reject_spec || "",
-       
+
       };
 
       // console.log("📦 ข้อมูลที่จะอัปเดต:", JSON.stringify(data, null, 2));
@@ -1664,9 +1739,9 @@ app.put("/product2/updateAftersetDetailProduct2", Service.isLogin, async (req, r
         return;
       }
       const data = {
-        nameafterset2: row.nameafterset2 || "",  
-        afterset2: row.afterset2 || "",     
-        reject_spec2: row.reject_spec2 || "",    
+        nameafterset2: row.nameafterset2 || "",
+        afterset2: row.afterset2 || "",
+        reject_spec2: row.reject_spec2 || "",
       };
 
       const existing = await ProductInputAfterSetModel.findOne({
@@ -1709,7 +1784,7 @@ app.put("/product3/updateAftersetDetailProduct3", Service.isLogin, async (req, r
       const data = {
         nameafterset3: row.nameafterset3 || "",
         afterset3: row.afterset3 || "",
-        reject_spec3: row.reject_spec3 || "",    
+        reject_spec3: row.reject_spec3 || "",
       };
 
       const existing = await ProductInputAfterSetModel.findOne({
@@ -1752,7 +1827,7 @@ app.put("/product4/updateAftersetDetailProduct4", Service.isLogin, async (req, r
       const data = {
         nameafterset4: row.nameafterset4 || "",
         afterset4: row.afterset4 || "",
-        reject_spec4: row.reject_spec4 || "",       
+        reject_spec4: row.reject_spec4 || "",
       };
 
       const existing = await ProductInputAfterSetModel.findOne({
@@ -1795,7 +1870,7 @@ app.put("/product5/updateAftersetDetailProduct5", Service.isLogin, async (req, r
       const data = {
         nameafterset5: row.nameafterset5 || "",
         afterset5: row.afterset5 || "",
-        reject_spec5: row.reject_spec5 || "",       
+        reject_spec5: row.reject_spec5 || "",
       };
 
       const existing = await ProductInputAfterSetModel.findOne({
@@ -1838,7 +1913,7 @@ app.put("/product6/updateAftersetDetailProduct6", Service.isLogin, async (req, r
       const data = {
         nameafterset6: row.nameafterset6 || "",
         afterset6: row.afterset6 || "",
-        reject_spec6: row.reject_spec6 || "",       
+        reject_spec6: row.reject_spec6 || "",
       };
 
       const existing = await ProductInputAfterSetModel.findOne({
@@ -1881,7 +1956,7 @@ app.put("/product7/updateAftersetDetailProduct7", Service.isLogin, async (req, r
       const data = {
         nameafterset7: row.nameafterset7 || "",
         afterset7: row.afterset7 || "",
-        reject_spec7: row.reject_spec7 || "",       
+        reject_spec7: row.reject_spec7 || "",
       };
 
       const existing = await ProductInputAfterSetModel.findOne({
@@ -1903,7 +1978,6 @@ app.put("/product7/updateAftersetDetailProduct7", Service.isLogin, async (req, r
     res.status(500).send({ message: "Server Error: " + e.message });
   }
 });
-
 
 app.post("/productReject/listRecordWithSpec", Service.isLogin, async (req, res) => {
   const { startDate, endDate } = req.body; // ✅ ไม่รับ machineFilter แล้ว
@@ -1940,5 +2014,392 @@ app.post("/productReject/listRecordWithSpec", Service.isLogin, async (req, res) 
     res.status(500).send({ message: e.message });
   }
 });
+
+
+app.put('/product/updateProductInputSpecQcContour', async (req, res) => {
+  try {
+    const specs = req.body;
+
+    for (const spec of specs) {
+      await ProductInputSpecModel.update(
+        {
+          spec_tool_no_input: spec.spec_tool_no_input,
+          pass: spec.pass,
+          reject: spec.reject,
+          mesering_type: spec.mesering_type,
+        },
+        { where: { id: spec.id } }
+      );
+    }
+
+    res.json({ message: "success" });
+  } catch (error) {
+    console.error("Error updating ProductInputSpecModel:", error);
+    res.status(500).json({ message: "Error updating ProductInputSpecModel" });
+  }
+});
+app.put('/product/updateProductInputSpecQcSulfcom', async (req, res) => {
+  try {
+    const specs = req.body;
+
+    for (const spec of specs) {
+      await ProductInputSpecModel.update(
+        {
+          spec_tool_no_input: spec.spec_tool_no_input,
+          pass: spec.pass,
+          reject: spec.reject,
+          mesering_type: spec.mesering_type,
+        },
+        { where: { id: spec.id } }
+      );
+    }
+
+    res.json({ message: "success" });
+  } catch (error) {
+    console.error("Error updating ProductInputSpecModel:", error);
+    res.status(500).json({ message: "Error updating ProductInputSpecModel" });
+  }
+});
+app.put('/product/updateProductInputSpecQcRoncom', async (req, res) => {
+  try {
+    const specs = req.body;
+
+    for (const spec of specs) {
+      await ProductInputSpecModel.update(
+        {
+          spec_tool_no_input: spec.spec_tool_no_input,
+          pass: spec.pass,
+          reject: spec.reject,
+          mesering_type: spec.mesering_type,
+        },
+        { where: { id: spec.id } }
+      );
+    }
+
+    res.json({ message: "success" });
+  } catch (error) {
+    console.error("Error updating ProductInputSpecModel:", error);
+    res.status(500).json({ message: "Error updating ProductInputSpecModel" });
+  }
+});
+app.put('/product/updateProductInputSpecQcI_series', async (req, res) => {
+  try {
+    const specs = req.body;
+
+    for (const spec of specs) {
+      await ProductInputSpecModel.update(
+        {
+          spec_tool_no_input: spec.spec_tool_no_input,
+          pass: spec.pass,
+          reject: spec.reject,
+          mesering_type: spec.mesering_type,
+        },
+        { where: { id: spec.id } }
+      );
+    }
+
+    res.json({ message: "success" });
+  } catch (error) {
+    console.error("Error updating ProductInputSpecModel:", error);
+    res.status(500).json({ message: "Error updating ProductInputSpecModel" });
+  }
+});
+
+
+app.put("/product/updateAfterEQM1", Service.isLogin, async (req, res) => {
+  try {
+    const {
+      id,
+      nameafterset_eqm,
+      afterset_eqm,
+      dateafterset_eqm,
+      timeafterset_eqm,
+    } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ Update เฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      {
+        nameafterset_eqm,
+        afterset_eqm,
+        dateafterset_eqm,
+        timeafterset_eqm,
+      },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    if (io) {
+      io.emit("productUpdated", updatedData);
+      // หรือแยก event เฉพาะ:
+      // io.emit("afterEqmUpdated", updatedData);
+    }
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterEQM1:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterEQM2", Service.isLogin, async (req, res) => {
+  try {
+    const {
+      id,
+      nameafterset_eqm2,
+      afterset_eqm2,
+      dateafterset_eqm2,
+      timeafterset_eqm2,
+    } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ Update เฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      {
+        nameafterset_eqm2,
+        afterset_eqm2,
+        dateafterset_eqm2,
+        timeafterset_eqm2,
+      },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    if (io) {
+      io.emit("productUpdated", updatedData);
+      // หรือแยก event เฉพาะ:
+      // io.emit("afterEqmUpdated", updatedData);
+    }
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterEQM2:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterEQM3", Service.isLogin, async (req, res) => {
+  try {
+    const {
+      id,
+      nameafterset_eqm3,
+      afterset_eqm3,
+      dateafterset_eqm3,
+      timeafterset_eqm3,
+    } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ Update เฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      {
+        nameafterset_eqm3,
+        afterset_eqm3,
+        dateafterset_eqm3,
+        timeafterset_eqm3,
+      },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    if (io) {
+      io.emit("productUpdated", updatedData);
+      // หรือแยก event เฉพาะ:
+      // io.emit("afterEqmUpdated", updatedData);
+    }
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterEQM3:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterEQM4", Service.isLogin, async (req, res) => {
+  try {
+    const {
+      id,
+      nameafterset_eqm4,
+      afterset_eqm4,
+      dateafterset_eqm4,
+      timeafterset_eqm4,
+    } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ Update เฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      {
+        nameafterset_eqm4,
+        afterset_eqm4,
+        dateafterset_eqm4,
+        timeafterset_eqm4,
+      },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    if (io) {
+      io.emit("productUpdated", updatedData);
+      // หรือแยก event เฉพาะ:
+      // io.emit("afterEqmUpdated", updatedData);
+    }
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterEQM4:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterEQM5", Service.isLogin, async (req, res) => {
+  try {
+    const {
+      id,
+      nameafterset_eqm5,
+      afterset_eqm5,
+      dateafterset_eqm5,
+      timeafterset_eqm5,
+    } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ Update เฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      {
+        nameafterset_eqm5,
+        afterset_eqm5,
+        dateafterset_eqm5,
+        timeafterset_eqm5,
+      },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    if (io) {
+      io.emit("productUpdated", updatedData);
+      // หรือแยก event เฉพาะ:
+      // io.emit("afterEqmUpdated", updatedData);
+    }
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterEQM5:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterEQM6", Service.isLogin, async (req, res) => {
+  try {
+    const {
+      id,
+      nameafterset_eqm6,
+      afterset_eqm6,
+      dateafterset_eqm6,
+      timeafterset_eqm6,
+    } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ Update เฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      {
+        nameafterset_eqm6,
+        afterset_eqm6,
+        dateafterset_eqm6,
+        timeafterset_eqm6,
+      },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    if (io) {
+      io.emit("productUpdated", updatedData);
+      // หรือแยก event เฉพาะ:
+      // io.emit("afterEqmUpdated", updatedData);
+    }
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterEQM6:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+app.put("/product/updateAfterEQM7", Service.isLogin, async (req, res) => {
+  try {
+    const {
+      id,
+      nameafterset_eqm7,
+      afterset_eqm7,
+      dateafterset_eqm7,
+      timeafterset_eqm7,
+    } = req.body;
+
+    if (!id) {
+      return res.status(400).send({ message: "Missing id" });
+    }
+
+    // ✅ Update เฉพาะ field ที่ต้องการ
+    await ProductModel.update(
+      {
+        nameafterset_eqm7,
+        afterset_eqm7,
+        dateafterset_eqm7,
+        timeafterset_eqm7,
+      },
+      { where: { id } }
+    );
+
+    // 🔎 โหลดข้อมูลล่าสุดหลังอัปเดต
+    const updatedData = await ProductModel.findByPk(id, { include: [{ all: true }] });
+
+    // 📡 ส่ง event ผ่าน socketio
+    const io = req.app.get("socketio");
+    if (io) {
+      io.emit("productUpdated", updatedData);
+      // หรือแยก event เฉพาะ:
+      // io.emit("afterEqmUpdated", updatedData);
+    }
+
+    res.send({ message: "success", data: updatedData });
+  } catch (e) {
+    console.error("❌ Error updateAfterEQM7:", e);
+    res.status(500).send({ message: e.message });
+  }
+});
+
 
 module.exports = app;

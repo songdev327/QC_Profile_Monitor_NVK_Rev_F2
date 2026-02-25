@@ -24,7 +24,7 @@ function ToolNumberQC() {
   const [productImage, setProductImage] = useState([]);
 
   const [productImages, setProductImages] = useState([]);
-  const [status, setStatus] = useState();
+  const [status, setStatus] = useState(); // Remove this line if unused, but user code might reference it. Actually, I should remove it to avoid confusion, but if other parts use it... checked, only upload use it.
   const [mesering, setMesering] = useState();
   const [afterset, setAfterset] = useState();
 
@@ -95,7 +95,13 @@ function ToolNumberQC() {
   const navigate = useNavigate(); // สร้างตัวแปร navigate
 
   const addImageRow = () => {
-    setProductImage((prev) => [...prev, { image: null, tool_no: "" }]);
+    setProductImage((prev) => [...prev, { image: null, tool_no: "", status: "" }]);
+  };
+
+  const handleStatusChange = (e, index) => {
+    const newProductImage = [...productImage];
+    newProductImage[index].status = e.target.value;
+    setProductImage(newProductImage);
   };
 
   const handleOpenModalAF = (item) => {
@@ -908,20 +914,15 @@ function ToolNumberQC() {
       return '#ff9966'; // orange
     } else if (status === 'Under target') {
       return '#ff9966'; // orange
+    } else if (status === 'Request 3pcs') {
+      return '#ff9966'; // orange
     } else {
       return 'black'; // default color for undefined statuses
     }
   }
 
 
-  const handleChangeFile = (files) => {
-    const selectedFile = files[0];
-    if (selectedFile && selectedFile.type.startsWith("image/")) {
-      setProductImage(selectedFile);
-    } else {
-      alert("Please paste or select an image file (PNG, JPG)");
-    }
-  };
+
 
   const handlePaste = (e, index) => {
     const items = e.clipboardData?.items;
@@ -952,7 +953,7 @@ function ToolNumberQC() {
 
 
 
-    const handleToolChangeMulti = (selectedOptions, index) => {
+  const handleToolChangeMulti = (selectedOptions, index) => {
     const values = selectedOptions.map((op) => op.value).join(", ");
 
     setProductImage((prev) => {
@@ -989,11 +990,11 @@ function ToolNumberQC() {
 
   const handleUploadAll = async () => {
     // 🔎 ตรวจสอบความครบก่อน
-    if (!mesering || !status) {
+    if (!mesering) {
       Swal.fire({
         icon: "warning",
         title: "กรุณากรอกข้อมูลให้ครบ",
-        text: "กรุณาเลือก Mesering Img และ Status Img ก่อนอัปโหลด",
+        text: "กรุณาเลือก Mesering Img ก่อนอัปโหลด",
       });
       return;
     }
@@ -1008,7 +1009,7 @@ function ToolNumberQC() {
       return;
     }
 
-    // 🔎 ตรวจสอบว่ามีรูปใดไม่มีภาพหรือ tool number
+    // 🔎 ตรวจสอบว่ามีรูปใดไม่มีภาพหรือ tool number หรือ status
     for (let i = 0; i < productImage.length; i++) {
       const row = productImage[i];
       if (!row.image) {
@@ -1024,6 +1025,14 @@ function ToolNumberQC() {
           icon: "warning",
           title: `รูปที่ ${i + 1} ยังไม่ได้เลือก Tool Number`,
           text: "กรุณาเลือก Tool Number ให้ครบทุกบรรทัด",
+        });
+        return;
+      }
+      if (!row.status || row.status.trim() === "") {
+        Swal.fire({
+          icon: "warning",
+          title: `รูปที่ ${i + 1} ยังไม่ได้เลือก Status Img`,
+          text: "กรุณาเลือก Status Img ให้ครบทุกบรรทัด",
         });
         return;
       }
@@ -1048,7 +1057,7 @@ function ToolNumberQC() {
 
           // ค่าต่าง ๆ ที่คุณส่งอยู่เดิม
           formData.append("productId", product.id);
-          formData.append("status", status);
+          formData.append("status", row.status); // ✅ ใช้ status ของแต่ละแถว
           formData.append("mesering", mesering);
           formData.append("nameeqm", memberName);
           formData.append("dateeqm", dateeqm);
@@ -1088,7 +1097,6 @@ function ToolNumberQC() {
       }
     });
   };
-
 
 
 
@@ -1242,6 +1250,16 @@ function ToolNumberQC() {
       return;
     }
 
+    // ✅ ตรวจสอบว่ามี product.id หรือไม่
+    if (!product.id) {
+      Swal.fire({
+        title: "Error",
+        text: "ไม่พบ ID ของรายการ กรุณารีเฟรชหน้าก่อนบันทึก",
+        icon: "error",
+      });
+      return;
+    }
+
     // 🔍 ตรวจสอบว่า contourValue เป็น "OK" และมี checkbox Reject ถูกติ๊กอยู่
     if (contourValue === "OK") {
       const isRejectChecked = specData.some((spec, index) => {
@@ -1252,6 +1270,22 @@ function ToolNumberQC() {
         Swal.fire({
           title: "แจ้งเตือน",
           text: "คุณเลือก Contour เป็น 'OK' แต่ยังมีช่องที่ติ๊ก Reject อยู่ กรุณาตรวจสอบอีกครั้ง",
+          icon: "warning",
+        });
+        return; // ❗ หยุดไม่ให้บันทึกต่อ
+      }
+    }
+
+    // 🔍 ตรวจสอบว่า contourValue เป็น "NG(Drawing)", "Max", "Min", "Over target", "Under target" แต่เลือก Pass (ไม่มี Reject)
+    if (["NG(Drawing)", "Max", "Min", "Over target", "Under target"].includes(contourValue)) {
+      const hasRejectChecked = specData.some((spec, index) => {
+        return spec.mesering_type === "Contour" && rejectChecked[index] === true;
+      });
+
+      if (!hasRejectChecked) {
+        Swal.fire({
+          title: "แจ้งเตือน",
+          text: `คุณเลือก Contour เป็น '${contourValue}' แต่ยังไม่มีช่องที่ติ๊ก Reject อยู่ กรุณาตรวจสอบอีกครั้ง`,
           icon: "warning",
         });
         return; // ❗ หยุดไม่ให้บันทึกต่อ
@@ -1312,8 +1346,8 @@ function ToolNumberQC() {
 
       // ส่งข้อมูลไปยัง Backend สำหรับการอัปเดต
       await axios
-        .post(
-          config.api_path + "/product/updateProductInputSpec",
+        .put(
+          config.api_path + "/product/updateProductInputSpecQcContour",
           productInputSpecs,
           config.headers()
         )
@@ -1329,42 +1363,48 @@ function ToolNumberQC() {
           });
         });
 
-      // ดำเนินการต่อสำหรับการอัปเดต Product หลัก
-      //let url = config.api_path + '/product/insert';
 
-      // if (product.id !== undefined) {
+      // ✅ เตรียมข้อมูลส่งไป backend
+      let updateData = {
+        id: product.id,
+        contour: contourValue,  // ✅ เพิ่มฟิลด์ contour ไปด้วย
+        contour_ng_target_spec: contourNgTarget || null,
+        contour_ng_drawing_spec: contourNgDrawing || null,
+        contour_over_target: contourOverTarget || null,
+        contour_under_target: contourUnderTarget || null,
+      };
 
+      console.log("🟢 Data ส่งไป backend:", updateData);
+
+      // ✅ เรียก PUT API (ตามหลัก REST)
       const url = `${config.api_path}/product/updateDetailNg/${product.id}`;
+      const res = await axios.put(url, updateData, config.headers());
 
-      if (product.contour !== 'NG(Drawing)' && product.contour !== 'Over target' && product.contour !== 'Under target') {
-        product.contour_ng_target_spec = null;
-        product.contour_ng_drawing_spec = null;
-        product.contour_over_target = null;
-        product.contour_under_target = null;
+      if (res.data.message === "success") {
+        Swal.fire({
+          title: "สำเร็จ",
+          text: "บันทึกข้อมูล Contour แล้ว",
+          icon: "success",
+          timer: 1800,
+        });
+      } else {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่สามารถบันทึกข้อมูลได้",
+          icon: "error",
+        });
       }
-      // ตรวจสอบว่าข้อมูล contourSelect และ contourTarget อยู่ใน product
-      console.log("Product data:", product);
-
-      // ส่งข้อมูลไปยัง backend
-      await axios.put(url, product, config.headers()).then(res => {
-        if (res.data.message === 'success') {
-          Swal.fire({
-            title: 'บันทึกข้อมูล',
-            text: 'บันทึก Contour แล้ว',
-            icon: 'success',
-          });
-        }
-      });
-      // }
     } catch (e) {
+      console.error("❌ Error:", e);
       Swal.fire({
-        title: 'Error',
+        title: "Error",
         text: e.message,
-        icon: 'error'
+        icon: "error",
       });
     }
-  };
 
+
+  };
 
   const handleSaveStatusSulfcom = async (e) => {
     e.preventDefault();
@@ -1436,6 +1476,16 @@ function ToolNumberQC() {
       return;
     }
 
+    // ✅ ตรวจสอบว่ามี product.id หรือไม่
+    if (!product.id) {
+      Swal.fire({
+        title: "Error",
+        text: "ไม่พบ ID ของรายการ กรุณารีเฟรชหน้าก่อนบันทึก",
+        icon: "error",
+      });
+      return;
+    }
+
     // 🔍 ตรวจสอบว่า sulfcomValue เป็น "OK" และมี checkbox Reject ถูกติ๊กอยู่
     if (sulfcomValue === "OK") {
       const isRejectChecked = specData.some((spec, index) => {
@@ -1446,6 +1496,22 @@ function ToolNumberQC() {
         Swal.fire({
           title: "แจ้งเตือน",
           text: "คุณเลือก Sulfcom เป็น 'OK' แต่ยังมีช่องที่ติ๊ก Reject อยู่ กรุณาตรวจสอบอีกครั้ง",
+          icon: "warning",
+        });
+        return; // ❗ หยุดไม่ให้บันทึกต่อ
+      }
+    }
+
+    // 🔍 ตรวจสอบว่า sulfcomValue เป็น "NG(Drawing)", "Max", "Min", "Over target", "Under target" แต่เลือก Pass (ไม่มี Reject)
+    if (["NG(Drawing)", "Max", "Min", "Over target", "Under target"].includes(sulfcomValue)) {
+      const hasRejectChecked = specData.some((spec, index) => {
+        return spec.mesering_type === "Sulfcom" && rejectChecked[index] === true;
+      });
+
+      if (!hasRejectChecked) {
+        Swal.fire({
+          title: "แจ้งเตือน",
+          text: `คุณเลือก Sulfcom เป็น '${sulfcomValue}' แต่ยังไม่มีช่องที่ติ๊ก Reject อยู่ กรุณาตรวจสอบอีกครั้ง`,
           icon: "warning",
         });
         return; // ❗ หยุดไม่ให้บันทึกต่อ
@@ -1503,8 +1569,8 @@ function ToolNumberQC() {
 
       // ส่งข้อมูลไปยัง Backend สำหรับการอัปเดต
       await axios
-        .post(
-          config.api_path + "/product/updateProductInputSpecSulfcom",
+        .put(
+          config.api_path + "/product/updateProductInputSpecQcSulfcom",
           productInputSpecs,
           config.headers()
         )
@@ -1520,43 +1586,46 @@ function ToolNumberQC() {
           });
         });
 
+      // ✅ เตรียมข้อมูลส่งไป backend
+      let updateDataSulfcom = {
+        id: product.id,
+        sulfcom: sulfcomValue,  // ✅ เพิ่มฟิลด์ contour ไปด้วย
+        sulfcom_ng_target_spec: sulfcomNgTarget || null,
+        sulfcom_ng_drawing_spec: sulfcomNgDrawing || null,
+        sulfcom_over_target: sulfcomOverTarget || null,
+        sulfcom_under_target: sulfcomUnderTarget || null,
+      };
 
-      //let url = config.api_path + '/product/insert';
 
-      //if (product.id !== undefined) {
+      console.log("🟢 Data ส่งไป backend:", updateDataSulfcom);
 
+      // ✅ เรียก PUT API (ตามหลัก REST)
       const url = `${config.api_path}/product/updateDetailNgSulfcom/${product.id}`;
+      const res = await axios.put(url, updateDataSulfcom, config.headers());
 
-      // เงื่อนไขสำหรับการส่งข้อมูล sulfcom_ng_target_spec และ sulfcom_ng_drawing_spec เฉพาะเมื่อเลือก NG
-
-      if (product.sulfcom !== 'NG(Drawing)' && product.sulfcom !== 'Over target' && product.sulfcom !== 'Under target') {
-        product.sulfcom_ng_target_spec = null; // หรือไม่ส่งค่าคืนไปเลย
-        product.sulfcom_ng_drawing_spec = null;  // หรือไม่ส่งค่าคืนไปเลย
-        product.sulfcom_over_target = null;  // หรือไม่ส่งค่าคืนไปเลย
-        product.sulfcom_under_target = null;  // หรือไม่ส่งค่าคืนไปเลย
+      if (res.data.message === "success") {
+        Swal.fire({
+          title: "สำเร็จ",
+          text: "บันทึกข้อมูล Sulfcom แล้ว",
+          icon: "success",
+          timer: 1800,
+        });
+      } else {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่สามารถบันทึกข้อมูลได้",
+          icon: "error",
+        });
       }
-
-      // ตรวจสอบว่าข้อมูล contourSelect และ contourTarget อยู่ใน product
-      console.log("Product data:", product);
-
-      // ส่งข้อมูลไปยัง backend
-      await axios.put(url, product, config.headers()).then(res => {
-        if (res.data.message === 'success') {
-          Swal.fire({
-            title: 'บันทึกข้อมูล',
-            text: 'บันทึก Sulfcom แล้ว',
-            icon: 'success',
-          });
-        }
-      });
-      //}
     } catch (e) {
+      console.error("❌ Error:", e);
       Swal.fire({
-        title: 'Error',
+        title: "Error",
         text: e.message,
-        icon: 'error'
+        icon: "error",
       });
     }
+
   };
 
   const handleSaveStatusRoncom = async (e) => {
@@ -1629,6 +1698,16 @@ function ToolNumberQC() {
       return;
     }
 
+    // ✅ ตรวจสอบว่ามี product.id หรือไม่
+    if (!product.id) {
+      Swal.fire({
+        title: "Error",
+        text: "ไม่พบ ID ของรายการ กรุณารีเฟรชหน้าก่อนบันทึก",
+        icon: "error",
+      });
+      return;
+    }
+
     // 🔍 ตรวจสอบว่า roncomValue เป็น "OK" และมี checkbox Reject ถูกติ๊กอยู่
     if (roncomValue === "OK") {
       const isRejectChecked = specData.some((spec, index) => {
@@ -1639,6 +1718,22 @@ function ToolNumberQC() {
         Swal.fire({
           title: "แจ้งเตือน",
           text: "คุณเลือก Rondcom เป็น 'OK' แต่ยังมีช่องที่ติ๊ก Reject อยู่ กรุณาตรวจสอบอีกครั้ง",
+          icon: "warning",
+        });
+        return; // ❗ หยุดไม่ให้บันทึกต่อ
+      }
+    }
+
+    // 🔍 ตรวจสอบว่า roncomValue เป็น "NG(Drawing)", "Max", "Min", "Over target", "Under target" แต่เลือก Pass (ไม่มี Reject)
+    if (["NG(Drawing)", "Max", "Min", "Over target", "Under target"].includes(roncomValue)) {
+      const hasRejectChecked = specData.some((spec, index) => {
+        return spec.mesering_type === "Rondcom" && rejectChecked[index] === true;
+      });
+
+      if (!hasRejectChecked) {
+        Swal.fire({
+          title: "แจ้งเตือน",
+          text: `คุณเลือก Rondcom เป็น '${roncomValue}' แต่ยังไม่มีช่องที่ติ๊ก Reject อยู่ กรุณาตรวจสอบอีกครั้ง`,
           icon: "warning",
         });
         return; // ❗ หยุดไม่ให้บันทึกต่อ
@@ -1698,8 +1793,8 @@ function ToolNumberQC() {
 
       // ส่งข้อมูลไปยัง Backend สำหรับการอัปเดต
       await axios
-        .post(
-          config.api_path + "/product/updateProductInputSpecRoncom",
+        .put(
+          config.api_path + "/product/updateProductInputSpecQcRoncom",
           productInputSpecs,
           config.headers()
         )
@@ -1716,42 +1811,46 @@ function ToolNumberQC() {
         });
 
 
-      //let url = config.api_path + '/product/insert';
+      // ✅ เตรียมข้อมูลส่งไป backend
+      let updateDataRoncom = {
+        id: product.id,
+        roncom: roncomValue,  // ✅ เพิ่มฟิลด์ contour ไปด้วย
+        roncom_ng_target_spec: roncomNgTarget || null,
+        roncom_ng_drawing_spec: roncomNgDrawing || null,
+        roncom_over_target: roncomOverTarget || null,
+        roncom_under_target: roncomUnderTarget || null,
+      };
 
-      //if (product.id !== undefined) {
 
+      console.log("🟢 Data ส่งไป backend:", updateDataRoncom);
+
+      // ✅ เรียก PUT API (ตามหลัก REST)
       const url = `${config.api_path}/product/updateDetailNgRoncom/${product.id}`;
+      const res = await axios.put(url, updateDataRoncom, config.headers());
 
-      // เงื่อนไขสำหรับการส่งข้อมูล sulfcom_ng_target_spec และ sulfcom_ng_drawing_spec เฉพาะเมื่อเลือก NG
-
-      if (product.roncom !== 'NG(Drawing)' && product.roncom !== 'Over target' && product.roncom !== 'Under target') {
-        product.roncom_ng_target_spec = null; // หรือไม่ส่งค่าคืนไปเลย
-        product.roncom_ng_drawing_spec = null;  // หรือไม่ส่งค่าคืนไปเลย
-        product.roncom_over_target = null;  // หรือไม่ส่งค่าคืนไปเลย
-        product.roncom_under_target = null;  // หรือไม่ส่งค่าคืนไปเลย
+      if (res.data.message === "success") {
+        Swal.fire({
+          title: "สำเร็จ",
+          text: "บันทึกข้อมูล Roncom แล้ว",
+          icon: "success",
+          timer: 1800,
+        });
+      } else {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่สามารถบันทึกข้อมูลได้",
+          icon: "error",
+        });
       }
-
-      // ตรวจสอบว่าข้อมูล contourSelect และ contourTarget อยู่ใน product
-      console.log("Product data:", product);
-
-      // ส่งข้อมูลไปยัง backend
-      await axios.put(url, product, config.headers()).then(res => {
-        if (res.data.message === 'success') {
-          Swal.fire({
-            title: 'บันทึกข้อมูล',
-            text: 'บันทึก Rondcom แล้ว',
-            icon: 'success',
-          });
-        }
-      });
-      //}
     } catch (e) {
+      console.error("❌ Error:", e);
       Swal.fire({
-        title: 'Error',
+        title: "Error",
         text: e.message,
-        icon: 'error'
+        icon: "error",
       });
     }
+
   };
 
   const handleSaveStatusI_series = async (e) => {
@@ -1824,6 +1923,16 @@ function ToolNumberQC() {
       return;
     }
 
+    // ✅ ตรวจสอบว่ามี product.id หรือไม่
+    if (!product.id) {
+      Swal.fire({
+        title: "Error",
+        text: "ไม่พบ ID ของรายการ กรุณารีเฟรชหน้าก่อนบันทึก",
+        icon: "error",
+      });
+      return;
+    }
+
     // 🔍 ตรวจสอบว่า i_seriesValue เป็น "OK" และมี checkbox Reject ถูกติ๊กอยู่
     if (i_seriesValue === "OK") {
       const isRejectChecked = specData.some((spec, index) => {
@@ -1834,6 +1943,22 @@ function ToolNumberQC() {
         Swal.fire({
           title: "แจ้งเตือน",
           text: "คุณเลือก Iseries เป็น 'OK' แต่ยังมีช่องที่ติ๊ก Reject อยู่ กรุณาตรวจสอบอีกครั้ง",
+          icon: "warning",
+        });
+        return; // ❗ หยุดไม่ให้บันทึกต่อ
+      }
+    }
+
+    // 🔍 ตรวจสอบว่า roncomValue เป็น "NG(Drawing)", "Max", "Min", "Over target", "Under target" แต่เลือก Pass (ไม่มี Reject)
+    if (["NG(Drawing)", "Max", "Min", "Over target", "Under target"].includes(i_seriesValue)) {
+      const hasRejectChecked = specData.some((spec, index) => {
+        return spec.mesering_type === "Iseries" && rejectChecked[index] === true;
+      });
+
+      if (!hasRejectChecked) {
+        Swal.fire({
+          title: "แจ้งเตือน",
+          text: `คุณเลือก Iseries เป็น '${i_seriesValue}' แต่ยังไม่มีช่องที่ติ๊ก Reject อยู่ กรุณาตรวจสอบอีกครั้ง`,
           icon: "warning",
         });
         return; // ❗ หยุดไม่ให้บันทึกต่อ
@@ -1891,9 +2016,10 @@ function ToolNumberQC() {
         });
       });
 
+
       // ส่งข้อมูลไปยัง Backend สำหรับการอัปเดต
       await axios
-        .post(
+        .put(
           config.api_path + "/product/updateProductInputSpecI_series",
           productInputSpecs,
           config.headers()
@@ -1910,42 +2036,48 @@ function ToolNumberQC() {
           });
         });
 
-      //let url = config.api_path + '/product/insert';
 
-      //if (product.id !== undefined) {
+      // ✅ เตรียมข้อมูลส่งไป backend
+      let updateDataI_series = {
+        id: product.id,
+        i_series: i_seriesValue,  // ✅ เพิ่มฟิลด์ contour ไปด้วย
+        i_series_ng_target_spec: i_seriesNgTarget || null,
+        i_seriesNgDrawing: i_seriesNgDrawing || null,
+        i_series_over_target: i_seriesOverTarget || null,
+        i_series_under_target: i_seriesUnderTarget || null,
+      };
 
+
+      console.log("🟢 Data ส่งไป backend:", updateDataI_series);
+
+      // ✅ เรียก PUT API (ตามหลัก REST)
       const url = `${config.api_path}/product/updateDetailNgI_series/${product.id}`;
+      const res = await axios.put(url, updateDataI_series, config.headers());
 
-        // เงื่อนไขสำหรับการส่งข้อมูล rondcom_ng_target_spec และ rondcom_ng_drawing_spec เฉพาะเมื่อเลือก NG
-
-        if (product.i_series !== 'NG(Drawing)' && product.i_series !== 'Over target' && product.i_series !== 'Under target') {
-          product.i_series_ng_target_spec = null; // หรือไม่ส่งค่าคืนไปเลย
-          product.i_series_ng_drawing_spec = null;  // หรือไม่ส่งค่าคืนไปเลย
-          product.i_series_over_target = null;  // หรือไม่ส่งค่าคืนไปเลย
-          product.i_series_under_target = null;  // หรือไม่ส่งค่าคืนไปเลย
-        }
-
-        // ตรวจสอบว่าข้อมูล contourSelect และ contourTarget อยู่ใน product
-        console.log("Product data:", product);
-
-        // ส่งข้อมูลไปยัง backend
-        await axios.put(url, product, config.headers()).then(res => {
-          if (res.data.message === 'success') {
-            Swal.fire({
-              title: 'บันทึกข้อมูล',
-              text: 'บันทึก I series แล้ว',
-              icon: 'success',
-            });
-          }
+      if (res.data.message === "success") {
+        Swal.fire({
+          title: "สำเร็จ",
+          text: "บันทึกข้อมูล I series แล้ว",
+          icon: "success",
+          timer: 1800,
         });
-      //}
+      } else {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่สามารถบันทึกข้อมูลได้",
+          icon: "error",
+        });
+      }
     } catch (e) {
+      console.error("❌ Error:", e);
       Swal.fire({
-        title: 'Error',
+        title: "Error",
         text: e.message,
-        icon: 'error'
+        icon: "error",
       });
     }
+
+
   };
 
   const handleSaveStatusToProduct = async (e) => {
@@ -2238,6 +2370,81 @@ function ToolNumberQC() {
   }, [selectedMCType, products]);
 
 
+  //------- Start Add web socket 20-10-25 -------------------------------------------------
+
+  useEffect(() => {
+    const socket = config.socket;
+
+    socket.on("productUpdated", (updatedProduct) => {
+      console.log("🟡 Product updated via socket:", updatedProduct);
+
+      // ✅ อัปเดต state ตาม id ถ้าคุณใช้ list
+      setProducts((prev) =>
+        prev.map((item) => (item.id === updatedProduct.id ? updatedProduct : item))
+      );
+    });
+
+    return () => {
+      socket.off("productUpdated");
+    };
+  }, []);
+
+
+  useEffect(() => {
+    const socket = config.socket;
+
+    // 🔌 Event การเชื่อมต่อ
+    socket.on("connect", () => console.log("✅ Connected to socket:", socket.id));
+    socket.on("disconnect", () => console.log("❌ Disconnected from socket"));
+
+    // 🆕 รับข้อมูลเมื่อมีการเพิ่มรายการใหม่
+    socket.on("productAdded", (newProduct) => {
+      // console.log("🆕 New product:", newProduct);
+      setProducts((prev) => [newProduct, ...prev]);
+      setTotalItems((prev) => prev + 1);
+
+      if (
+        selectedMCType === "" ||
+        newProduct.machine.startsWith(selectedMCType)
+      ) {
+        setFilteredProducts((prev) => [newProduct, ...prev]);
+      }
+    });
+
+    // 🔄 รับข้อมูลเมื่อมีการแก้ไขรายการ (Contour, Sulfcom)
+    socket.on("productUpdated", (updatedProduct) => {
+      // console.log("🔄 Product updated:", updatedProduct);
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === updatedProduct.id ? updatedProduct : item
+        )
+      );
+      if (
+        selectedMCType === "" ||
+        updatedProduct.machine.startsWith(selectedMCType)
+      ) {
+        setFilteredProducts((prev) =>
+          prev.map((item) =>
+            item.id === updatedProduct.id ? updatedProduct : item
+          )
+        );
+      }
+    });
+
+    return () => {
+      // ✅ ล้าง event ทั้งหมดตอน unmount
+      socket.off("connect");
+      socket.off("disconnect");
+      socket.off("productAdded");
+      socket.off("productUpdated");
+    };
+  }, [selectedMCType]);
+
+
+
+  //------- End Add web socket 20-10-25  ------------------------------------------------------------
+
+
 
   const openSpecInput = async () => {
     try {
@@ -2482,12 +2689,19 @@ function ToolNumberQC() {
     };
 
     try {
-      let url = config.api_path + "/product/insert";
-      if (product.id !== undefined) {
-        url = config.api_path + "/product/update";
+      // ✅ ต้องมี id เท่านั้นถึง update ได้
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id ไม่สามารถ Update ได้",
+          icon: "error",
+        });
+        return;
       }
 
-      await axios.post(url, updatedProduct, config.headers()).then((res) => {
+      const url = config.api_path + "/product/updateAfterEQM1";
+
+      await axios.put(url, updatedProduct, config.headers()).then((res) => {
         if (res.data.message === "success") {
           Swal.fire({
             title: "บันทึกข้อมูล",
@@ -2505,7 +2719,9 @@ function ToolNumberQC() {
         icon: "error",
       });
     }
+
   };
+
   const handleSaveAfterSet_2_Production = async (e) => {
     e.preventDefault();
 
@@ -2563,12 +2779,19 @@ function ToolNumberQC() {
     };
 
     try {
-      let url = config.api_path + "/product/insert";
-      if (product.id !== undefined) {
-        url = config.api_path + "/product/update";
+      // ✅ ต้องมี id เท่านั้นถึง update ได้
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id ไม่สามารถ Update ได้",
+          icon: "error",
+        });
+        return;
       }
 
-      await axios.post(url, updatedProduct, config.headers()).then((res) => {
+      const url = config.api_path + "/product/updateAfterEQM2";
+
+      await axios.put(url, updatedProduct, config.headers()).then((res) => {
         if (res.data.message === "success") {
           Swal.fire({
             title: "บันทึกข้อมูล",
@@ -2644,12 +2867,20 @@ function ToolNumberQC() {
     };
 
     try {
-      let url = config.api_path + "/product/insert";
-      if (product.id !== undefined) {
-        url = config.api_path + "/product/update";
+
+      // ✅ ต้องมี id เท่านั้นถึง update ได้
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id ไม่สามารถ Update ได้",
+          icon: "error",
+        });
+        return;
       }
 
-      await axios.post(url, updatedProduct, config.headers()).then((res) => {
+      const url = config.api_path + "/product/updateAfterEQM3";
+
+      await axios.put(url, updatedProduct, config.headers()).then((res) => {
         if (res.data.message === "success") {
           Swal.fire({
             title: "บันทึกข้อมูล",
@@ -2726,12 +2957,19 @@ function ToolNumberQC() {
     };
 
     try {
-      let url = config.api_path + "/product/insert";
-      if (product.id !== undefined) {
-        url = config.api_path + "/product/update";
+      // ✅ ต้องมี id เท่านั้นถึง update ได้
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id ไม่สามารถ Update ได้",
+          icon: "error",
+        });
+        return;
       }
 
-      await axios.post(url, updatedProduct, config.headers()).then((res) => {
+      const url = config.api_path + "/product/updateAfterEQM4";
+
+      await axios.put(url, updatedProduct, config.headers()).then((res) => {
         if (res.data.message === "success") {
           Swal.fire({
             title: "บันทึกข้อมูล",
@@ -2806,12 +3044,19 @@ function ToolNumberQC() {
     };
 
     try {
-      let url = config.api_path + "/product/insert";
-      if (product.id !== undefined) {
-        url = config.api_path + "/product/update";
+      // ✅ ต้องมี id เท่านั้นถึง update ได้
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id ไม่สามารถ Update ได้",
+          icon: "error",
+        });
+        return;
       }
 
-      await axios.post(url, updatedProduct, config.headers()).then((res) => {
+      const url = config.api_path + "/product/updateAfterEQM5";
+
+      await axios.put(url, updatedProduct, config.headers()).then((res) => {
         if (res.data.message === "success") {
           Swal.fire({
             title: "บันทึกข้อมูล",
@@ -2887,12 +3132,19 @@ function ToolNumberQC() {
     };
 
     try {
-      let url = config.api_path + "/product/insert";
-      if (product.id !== undefined) {
-        url = config.api_path + "/product/update";
+      // ✅ ต้องมี id เท่านั้นถึง update ได้
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id ไม่สามารถ Update ได้",
+          icon: "error",
+        });
+        return;
       }
 
-      await axios.post(url, updatedProduct, config.headers()).then((res) => {
+      const url = config.api_path + "/product/updateAfterEQM6";
+
+      await axios.put(url, updatedProduct, config.headers()).then((res) => {
         if (res.data.message === "success") {
           Swal.fire({
             title: "บันทึกข้อมูล",
@@ -2968,16 +3220,23 @@ function ToolNumberQC() {
     };
 
     try {
-      let url = config.api_path + "/product/insert";
-      if (product.id !== undefined) {
-        url = config.api_path + "/product/update";
+      // ✅ ต้องมี id เท่านั้นถึง update ได้
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id ไม่สามารถ Update ได้",
+          icon: "error",
+        });
+        return;
       }
 
-      await axios.post(url, updatedProduct, config.headers()).then((res) => {
+      const url = config.api_path + "/product/updateAfterEQM7";
+
+      await axios.put(url, updatedProduct, config.headers()).then((res) => {
         if (res.data.message === "success") {
           Swal.fire({
             title: "บันทึกข้อมูล",
-            text: "บันทึก Status AF6 แล้ว",
+            text: "บันทึก Status AF7 แล้ว",
             icon: "success",
             timer: 1000,
           });
@@ -3026,8 +3285,8 @@ function ToolNumberQC() {
           id="icon-mesering"
         />
       </Link>
-      
-     <div className="row">
+
+      <div className="row">
         <div className="col-12 items-per-page-containerSearch mb-3">
           <label htmlFor="itemsPerPage1" className="form-label1 border-label me-2">
             SELECT M/C TYPE :
@@ -4995,27 +5254,7 @@ function ToolNumberQC() {
               </datalist>
             </div>
 
-            <div className="col-6 mt-3">
-              <div className="text-bold pl-2" id="box-1">
-                Status Img
-              </div>
-              <input
-                onChange={(e) => setStatus(e.target.value)}
-                list="data2"
-                type="text"
-                className="form-control"
-                placeholder="select..."
-              />
-              <datalist id="data2">
-                <option>OK</option>
-                <option>NG(Drawing)</option>
-                <option>Max</option>
-                <option>Min</option>
-                <option>Over target</option>
-                <option>Under target</option>
-                <option>Request 3pcs</option>
-              </datalist>
-            </div>
+
 
             {productImage.map((row, index) => (
               <div key={index} className="border border-secondary p-3 mt-3 rounded"
@@ -5034,10 +5273,10 @@ function ToolNumberQC() {
                   </button>
                 </div>
 
-                <div className="fw-bold">รูปที่ {index + 1}</div>
+                <div className="fw-bold text-primary">รูปที่ {index + 1}</div>
                 {/* เลือก Tool Number */}
                 <Select
-                  className="col-5 mt-2"
+                  className="col-8 mt-2"
                   options={sectionOptionsTool}
                   isMulti
                   value={
@@ -5053,6 +5292,25 @@ function ToolNumberQC() {
                   }
                   placeholder="Tool no..."
                 />
+
+                <div className="text-bold text-primary mt-2" id="box-1">
+                  Status Img
+                </div>
+
+                <select
+                  onChange={(e) => handleStatusChange(e, index)}
+                  value={row.status || ""}
+                  className="form-control"
+                >
+                  <option value="">Select...</option>
+                  <option value="OK">OK</option>
+                  <option value="NG(Drawing)">NG(Drawing)</option>
+                  <option value="Max">Max</option>
+                  <option value="Min">Min</option>
+                  <option value="Over target">Over target</option>
+                  <option value="Under target">Under target</option>
+                  <option value="Request 3pcs">Request 3pcs</option>
+                </select>
 
                 {/* พื้นที่วางรูป */}
                 <div
@@ -5100,6 +5358,7 @@ function ToolNumberQC() {
                   />
 
                 </div>
+
               </div>
             ))}
 
@@ -5124,7 +5383,8 @@ function ToolNumberQC() {
         <div className="btn fw-bold" id="result-mesering">
           Result Image
         </div>
-        <div className="row">
+
+        <div className="row border">
           {productImages.length > 0
             ? productImages.map((item) => (
               <div className="col-12" key={item.id}>
@@ -6565,4 +6825,5 @@ function ToolNumberQC() {
     </>
   );
 }
+
 export default ToolNumberQC;

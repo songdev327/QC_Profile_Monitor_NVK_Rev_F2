@@ -30,7 +30,7 @@ function ToolNumberSearchTCF(props) {
     nameafterset5: "",
     nameafterset6: "",
     nameafterset7: "",
-    
+
   });
 
   let currentStep = null;
@@ -158,6 +158,45 @@ function ToolNumberSearchTCF(props) {
   const [timeLeft, setTimeLeft] = useState(1800); // Time in seconds for countdown (30 minutes)
 
   const navigate = useNavigate();
+
+  const isQcEquipmentCheck = (v) =>
+    String(v || "").trim() === "QC Equipment";
+
+  const isQcLineCheck = (v) =>
+    String(v || "").trim() === "QC Line Check";
+
+  const handleSpecToggle = (toolIndex, specIndex, status) => {
+    const spec = toolNumbers?.[toolIndex]?.specs?.[specIndex];
+
+    // ถ้าหา spec ไม่เจอ ให้ใช้ของเดิมไปก่อน (กัน error)
+    if (!spec) {
+      handleStatusChangeSpec(toolIndex, specIndex, status);
+      return;
+    }
+
+    // ✅ ถ้าเป็น QC Equipment Check: เตือนทุกครั้ง + ไม่ให้ติ๊ก
+    if (isQcEquipmentCheck(spec.section_check)) {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: "รายการนี้เป็น QC Equipment (ไม่อนุญาตให้เลือก Pass/Reject ในหน้านี้)",
+        icon: "warning",
+      });
+      return; // ❌ ไม่เรียก handleStatusChangeSpec -> checkbox จะไม่เปลี่ยน
+    }
+
+    // ✅ QC Line Check: เตือนทุกครั้ง แต่อนุญาตให้ติ๊กได้
+    if (isQcLineCheck(spec.section_check)) {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: "รายการนี้เป็น QC Line Check (ไม่อนุญาตให้เลือก Pass/Reject ในหน้านี้)",
+        icon: "warning",
+      });
+      return; // สำคัญ: stop ไว้ก่อน เพราะเราจะอัปเดตใน then()
+    }
+
+    // ✅ กรณีปกติให้ทำงานเหมือนเดิม
+    handleStatusChangeSpec(toolIndex, specIndex, status);
+  };
 
   const [checkboxValues, setCheckboxValues] = useState({
     oil: false,
@@ -352,49 +391,49 @@ function ToolNumberSearchTCF(props) {
     }
   }
 
- 
   const fetchDataSearch = async (machine) => {
-  try {
-    if (!startDate || !endDate) {
+    try {
+      if (!startDate || !endDate) {
+        Swal.fire({
+          title: "CONFIRM",
+          text: "กรุณาใส่วันที่เริ่มและวันที่สิ้นสุด",
+          icon: "warning",
+        });
+        return;
+      }
+
+      const response = await axios.post(
+        config.api_path + "/product/ProductMC_TCF",
+        { machine: machine || "", startDate, endDate },
+        config.headers()
+      );
+
+      if (response.data.results.length === 0) {
+        Swal.fire({
+          title: "ไม่พบข้อมูล Machine",
+          text: "กรุณาตรวจสอบ Machine อีกครั้ง",
+          icon: "error",
+        });
+        return;
+      }
+
+      setProducts(response.data.results);
+      console.log("✅ Fetched products:", response.data.results);
+
       Swal.fire({
-        title: "CONFIRM",
-        text: "กรุณาใส่วันที่เริ่มและวันที่สิ้นสุด",
-        icon: "warning",
+        title: "Success",
+        text: "ค้นหา Machine ที่ต้องการสำเร็จ",
+        icon: "success",
       });
-      return;
-    }
-
-    const response = await axios.post(
-      config.api_path + "/product/ProductMC_TCF",
-      { machine: machine || "", startDate, endDate },
-      config.headers()
-    );
-
-    if (response.data.results.length === 0) {
+    } catch (e) {
       Swal.fire({
-        title: "ไม่พบข้อมูล Machine",
-        text: "กรุณาตรวจสอบ Machine อีกครั้ง",
+        title: "Error",
+        text: e.message,
         icon: "error",
       });
-      return;
     }
+  };
 
-    setProducts(response.data.results);
-    console.log("✅ Fetched products:", response.data.results);
-
-    Swal.fire({
-      title: "Success",
-      text: "ค้นหา Machine ที่ต้องการสำเร็จ",
-      icon: "success",
-    });
-  } catch (e) {
-    Swal.fire({
-      title: "Error",
-      text: e.message,
-      icon: "error",
-    });
-  }
-};
 
   const handlePageClick = async (data) => {
     const selectedPage = data.selected + 1;
@@ -433,6 +472,8 @@ function ToolNumberSearchTCF(props) {
     } else if (status === 'Over target') {
       return '#ff9966'; // orange
     } else if (status === 'Under target') {
+      return '#ff9966'; // orange
+    } else if (status === 'Request 3pcs') {
       return '#ff9966'; // orange
     } else {
       return 'black'; // default color for undefined statuses
@@ -542,724 +583,798 @@ function ToolNumberSearchTCF(props) {
     }
   };
 
-   const handleSaveAfterSet = async (e, afKey) => {
-      e.preventDefault();
-  
-      // console.log("🚀 เริ่ม handleSaveAfterSet");
-      // console.log("🔑 afKey =", afKey);
-      // console.log("🔍 showSpec =", showSpec);
-      // ✅ เช็คว่าเปิด Spec แล้วหรือยัง
-  
-      if (!showSpec) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      // ✅ เช็คว่าติ๊ก AF1 หรือยัง
-      if (!af1Checked) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณาติ๊กเลือก AF1 ก่อนบันทึกข้อมูล',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!document.getElementById("nameafterset").value) {
-        Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
-        return;
-      }
-  
-      try {
-        let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-        let payload = {
-          ...product,
-          nameafterset,
-          dateafterset: dateafterset,
-          timeafterset: timeafterset,
-          afterset: afKey
-        };
-  
-        // console.log("📦 ส่งข้อมูล product:", payload);
-        await axios.post(url, payload, config.headers());
-  
-        const aftersetRows = [];
-  
-        // console.log("🔍 เริ่มรวมค่า reject_spec ทั้งหมด");
-  
-        let rejectSpecs = [];
-        let firstToolNo = null;
-  
-        specData.forEach((spec, index) => {
-          const tool_no = spec.tool_no?.trim();
-          const isReject = rejectChecked[index];
-          const reject_spec_value = spec.spec_tool_no?.trim();
-  
-          if (isReject && reject_spec_value) {
-            if (!firstToolNo) firstToolNo = tool_no;
-            rejectSpecs.push(reject_spec_value);
-          }
-        });
-  
-        const combinedRejectSpec = rejectSpecs.join(', ');
-  
-        if (rejectSpecs.length > 0 && firstToolNo) {
-          const row = {
-            productId: product.id,
-            tool_no: firstToolNo,
-            shift: product.shift,
-            model: product.model,
-            process: product.process,
-            machine: product.machine,
-            name_setter: product.name,
-            nameafterset: nameafterset,
-            afterset: "AF1",
-            reject_spec: combinedRejectSpec
-          };
-  
-          // console.log("✅ รวม reject_spec =", combinedRejectSpec);
-          // console.log("✅ สร้าง row เดียวสำหรับ AF2:", row);
-  
-          aftersetRows.push(row);
-        }
-  
-        // console.log("📤 aftersetRows ที่จะส่งไปยัง API:", aftersetRows);
-  
-        if (aftersetRows.length > 0) {
-          const response = await axios.put(
-            config.api_path + "/product1/updateAftersetDetailProduct1",
-            { aftersetRows },
-            config.headers()
-          );
-          console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct1):", response.data);
-        } else {
-          console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
-        }
-  
-        Swal.fire({
-          title: 'บันทึกข้อมูล',
-          text: 'บันทึก After Set 1 แล้ว',
-          icon: 'success',
-          timer: 1500,
-        });
-         window.location.reload();
-      } catch (e) {
-        console.error("❌ ERROR ใน handleSaveAfterSet:", e);
-        Swal.fire({ title: 'error', text: e.message, icon: 'error' });
-      }
-    };
-  
-    const handleSaveAfterSet_2 = async (e, afKey) => {
-      e.preventDefault();
-  
-      // console.log("🚀 เริ่ม handleSaveAfterSet");
-      // console.log("🔑 afKey =", afKey);
-      // console.log("🔍 showSpec =", showSpec);
-      // ✅ เช็คว่าเปิด Spec แล้วหรือยัง
-  
-      if (!showSpec) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      // ✅ เช็คว่าติ๊ก AF2 หรือยัง
-      if (!af2Checked) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณาติ๊กเลือก AF2 ก่อนบันทึกข้อมูล',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!document.getElementById("nameafterset2").value) {
-        Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
-        return;
-      }
-  
-      try {
-        let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-        let payload = {
-          ...product,
-          nameafterset2,
-          dateafterset2: dateafterset,
-          timeafterset2: timeafterset,
-          afterset: afKey
-        };
-  
-        // console.log("📦 ส่งข้อมูล product:", payload);
-        await axios.post(url, payload, config.headers());
-  
-        const aftersetRows = [];
-  
-        // console.log("🔍 เริ่มรวมค่า reject_spec ทั้งหมด");
-  
-        let rejectSpecs = [];
-        let firstToolNo = null;
-  
-        specData.forEach((spec, index) => {
-          const tool_no = spec.tool_no?.trim();
-          const isReject = rejectChecked[index];
-          const reject_spec_value = spec.spec_tool_no?.trim();
-  
-          if (isReject && reject_spec_value) {
-            if (!firstToolNo) firstToolNo = tool_no;
-            rejectSpecs.push(reject_spec_value);
-          }
-        });
-  
-        const combinedRejectSpec = rejectSpecs.join(', ');
-  
-        if (rejectSpecs.length > 0 && firstToolNo) {
-          const row = {
-            productId: product.id,
-            tool_no: firstToolNo,
-            shift: product.shift,
-            model: product.model,
-            process: product.process,
-            machine: product.machine,
-            name_setter: product.name,
-            nameafterset2: nameafterset2,
-            afterset2: "AF2",
-            reject_spec2: combinedRejectSpec
-          };
-  
-          // console.log("✅ รวม reject_spec =", combinedRejectSpec);
-          // console.log("✅ สร้าง row เดียวสำหรับ AF2:", row);
-  
-          aftersetRows.push(row);
-        }
-  
-        // console.log("📤 aftersetRows ที่จะส่งไปยัง API:", aftersetRows);
-  
-        if (aftersetRows.length > 0) {
-          const response = await axios.put(
-            config.api_path + "/product2/updateAftersetDetailProduct2",
-            { aftersetRows },
-            config.headers()
-          );
-          console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct2):", response.data);
-        } else {
-          console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
-        }
-  
-        Swal.fire({
-          title: 'บันทึกข้อมูล',
-          text: 'บันทึก After Set 2 แล้ว',
-          icon: 'success',
-          timer: 1500,
-        });
-         window.location.reload();
-      } catch (e) {
-        console.error("❌ ERROR ใน handleSaveAfterSet:", e);
-        Swal.fire({ title: 'error', text: e.message, icon: 'error' });
-      }
-    };
-  
-    const handleSaveAfterSet_3 = async (e, afKey) => {
-      e.preventDefault();
-  
-      // console.log("🚀 เริ่ม handleSaveAfterSet");
-      // console.log("🔑 afKey =", afKey);
-      // console.log("🔍 showSpec =", showSpec);
-      // ✅ เช็คว่าเปิด Spec แล้วหรือยัง
-  
-      if (!showSpec) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      // ✅ เช็คว่าติ๊ก AF2 หรือยัง
-      if (!af3Checked) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณาติ๊กเลือก AF3 ก่อนบันทึกข้อมูล',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!document.getElementById("nameafterset3").value) {
-        Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
-        return;
-      }
-  
-      try {
-        let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-        let payload = {
-          ...product,
-          nameafterset3,
-          dateafterset3: dateafterset,
-          timeafterset3: timeafterset,
-          afterset: afKey
-        };
-  
-        // console.log("📦 ส่งข้อมูล product:", payload);
-        await axios.post(url, payload, config.headers());
-  
-        const aftersetRows = [];
-  
-        // console.log("🔍 เริ่มรวมค่า reject_spec ทั้งหมด");
-  
-        let rejectSpecs = [];
-        let firstToolNo = null;
-  
-        specData.forEach((spec, index) => {
-          const tool_no = spec.tool_no?.trim();
-          const isReject = rejectChecked[index];
-          const reject_spec_value = spec.spec_tool_no?.trim();
-  
-          if (isReject && reject_spec_value) {
-            if (!firstToolNo) firstToolNo = tool_no;
-            rejectSpecs.push(reject_spec_value);
-          }
-        });
-  
-        const combinedRejectSpec = rejectSpecs.join(', ');
-  
-        if (rejectSpecs.length > 0 && firstToolNo) {
-          const row = {
-            productId: product.id,
-            tool_no: firstToolNo,
-            shift: product.shift,
-            model: product.model,
-            process: product.process,
-            machine: product.machine,
-            name_setter: product.name,
-            nameafterset3: nameafterset3,
-            afterset3: "AF3",
-            reject_spec3: combinedRejectSpec
-          };
-  
-          // console.log("✅ รวม reject_spec =", combinedRejectSpec);
-          // console.log("✅ สร้าง row เดียวสำหรับ AF3:", row);
-  
-          aftersetRows.push(row);
-        }
-  
-        // console.log("📤 aftersetRows ที่จะส่งไปยัง API:", aftersetRows);
-  
-        if (aftersetRows.length > 0) {
-          const response = await axios.put(
-            config.api_path + "/product3/updateAftersetDetailProduct3",
-            { aftersetRows },
-            config.headers()
-          );
-          console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct3):", response.data);
-        } else {
-          console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
-        }
-  
-        Swal.fire({
-          title: 'บันทึกข้อมูล',
-          text: 'บันทึก After Set 3 แล้ว',
-          icon: 'success',
-          timer: 1500,
-        });
-        window.location.reload();
-      } catch (e) {
-        console.error("❌ ERROR ใน handleSaveAfterSet:", e);
-        Swal.fire({ title: 'error', text: e.message, icon: 'error' });
-      }
-    };
-    const handleSaveAfterSet_4 = async (e, afKey) => {
-      e.preventDefault();
-  
-      if (!showSpec) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!af4Checked) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณาติ๊กเลือก AF4 ก่อนบันทึกข้อมูล',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!document.getElementById("nameafterset4").value) {
-        Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
-        return;
-      }
-  
-      try {
-        let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-        let payload = {
-          ...product,
-          nameafterset4,
-          dateafterset4: dateafterset,
-          timeafterset4: timeafterset,
-          afterset: afKey
-        };
-  
-        await axios.post(url, payload, config.headers());
-  
-        const aftersetRows = [];
-  
-        let rejectSpecs = [];
-        let firstToolNo = null;
-  
-        specData.forEach((spec, index) => {
-          const tool_no = spec.tool_no?.trim();
-          const isReject = rejectChecked[index];
-          const reject_spec_value = spec.spec_tool_no?.trim();
-  
-          if (isReject && reject_spec_value) {
-            if (!firstToolNo) firstToolNo = tool_no;
-            rejectSpecs.push(reject_spec_value);
-          }
-        });
-  
-        const combinedRejectSpec = rejectSpecs.join(', ');
-  
-        if (rejectSpecs.length > 0 && firstToolNo) {
-          const row = {
-            productId: product.id,
-            tool_no: firstToolNo,
-            shift: product.shift,
-            model: product.model,
-            process: product.process,
-            machine: product.machine,
-            name_setter: product.name,
-            nameafterset4: nameafterset4,
-            afterset4: "AF4",
-            reject_spec4: combinedRejectSpec
-          };
-  
-          aftersetRows.push(row);
-        }
-  
-        if (aftersetRows.length > 0) {
-          const response = await axios.put(
-            config.api_path + "/product4/updateAftersetDetailProduct4",
-            { aftersetRows },
-            config.headers()
-          );
-          console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct4):", response.data);
-        } else {
-          console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
-        }
-  
-        Swal.fire({
-          title: 'บันทึกข้อมูล',
-          text: 'บันทึก After Set 4 แล้ว',
-          icon: 'success',
-          timer: 1500,
-        });
-       window.location.reload();
-      } catch (e) {
-        console.error("❌ ERROR ใน handleSaveAfterSet:", e);
-        Swal.fire({ title: 'error', text: e.message, icon: 'error' });
-      }
-    };
-    const handleSaveAfterSet_5 = async (e, afKey) => {
-      e.preventDefault();
-  
-      if (!showSpec) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!af5Checked) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณาติ๊กเลือก AF5 ก่อนบันทึกข้อมูล',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!document.getElementById("nameafterset5").value) {
-        Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
-        return;
-      }
-  
-      try {
-        let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-        let payload = {
-          ...product,
-          nameafterset5,
-          dateafterset5: dateafterset,
-          timeafterset5: timeafterset,
-          afterset: afKey
-        };
-  
-        await axios.post(url, payload, config.headers());
-  
-        const aftersetRows = [];
-  
-        let rejectSpecs = [];
-        let firstToolNo = null;
-  
-        specData.forEach((spec, index) => {
-          const tool_no = spec.tool_no?.trim();
-          const isReject = rejectChecked[index];
-          const reject_spec_value = spec.spec_tool_no?.trim();
-  
-          if (isReject && reject_spec_value) {
-            if (!firstToolNo) firstToolNo = tool_no;
-            rejectSpecs.push(reject_spec_value);
-          }
-        });
-  
-        const combinedRejectSpec = rejectSpecs.join(', ');
-  
-        if (rejectSpecs.length > 0 && firstToolNo) {
-          const row = {
-            productId: product.id,
-            tool_no: firstToolNo,
-            shift: product.shift,
-            model: product.model,
-            process: product.process,
-            machine: product.machine,
-            name_setter: product.name,
-            nameafterset5: nameafterset5,
-            afterset5: "AF5",
-            reject_spec5: combinedRejectSpec
-          };
-  
-          aftersetRows.push(row);
-        }
-  
-        if (aftersetRows.length > 0) {
-          const response = await axios.put(
-            config.api_path + "/product5/updateAftersetDetailProduct5",
-            { aftersetRows },
-            config.headers()
-          );
-          console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct5):", response.data);
-        } else {
-          console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
-        }
-  
-        Swal.fire({
-          title: 'บันทึกข้อมูล',
-          text: 'บันทึก After Set 5 แล้ว',
-          icon: 'success',
-          timer: 1500,
-        });
-       window.location.reload();
-      } catch (e) {
-        console.error("❌ ERROR ใน handleSaveAfterSet:", e);
-        Swal.fire({ title: 'error', text: e.message, icon: 'error' });
-      }
-    };
-    const handleSaveAfterSet_6 = async (e, afKey) => {
-      e.preventDefault();
-  
-      if (!showSpec) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!af6Checked) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณาติ๊กเลือก AF6 ก่อนบันทึกข้อมูล',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!document.getElementById("nameafterset6").value) {
-        Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
-        return;
-      }
-  
-      try {
-        let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-        let payload = {
-          ...product,
-          nameafterset6,
-          dateafterset6: dateafterset,
-          timeafterset6: timeafterset,
-          afterset: afKey
-        };
-  
-        await axios.post(url, payload, config.headers());
-  
-        const aftersetRows = [];
-  
-        let rejectSpecs = [];
-        let firstToolNo = null;
-  
-        specData.forEach((spec, index) => {
-          const tool_no = spec.tool_no?.trim();
-          const isReject = rejectChecked[index];
-          const reject_spec_value = spec.spec_tool_no?.trim();
-  
-          if (isReject && reject_spec_value) {
-            if (!firstToolNo) firstToolNo = tool_no;
-            rejectSpecs.push(reject_spec_value);
-          }
-        });
-  
-        const combinedRejectSpec = rejectSpecs.join(', ');
-  
-        if (rejectSpecs.length > 0 && firstToolNo) {
-          const row = {
-            productId: product.id,
-            tool_no: firstToolNo,
-            shift: product.shift,
-            model: product.model,
-            process: product.process,
-            machine: product.machine,
-            name_setter: product.name,
-            nameafterset6: nameafterset6,
-            afterset6: "AF6",
-            reject_spec6: combinedRejectSpec
-          };
-  
-          aftersetRows.push(row);
-        }
-  
-        if (aftersetRows.length > 0) {
-          const response = await axios.put(
-            config.api_path + "/product6/updateAftersetDetailProduct6",
-            { aftersetRows },
-            config.headers()
-          );
-          console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct6):", response.data);
-        } else {
-          console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
-        }
-  
-        Swal.fire({
-          title: 'บันทึกข้อมูล',
-          text: 'บันทึก After Set 6 แล้ว',
-          icon: 'success',
-          timer: 1500,
-        });
-       window.location.reload();
-      } catch (e) {
-        console.error("❌ ERROR ใน handleSaveAfterSet:", e);
-        Swal.fire({ title: 'error', text: e.message, icon: 'error' });
-      }
-    };
-    const handleSaveAfterSet_7 = async (e, afKey) => {
-      e.preventDefault();
-  
-      if (!showSpec) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!af7Checked) {
-        Swal.fire({
-          title: 'แจ้งเตือน',
-          text: 'กรุณาติ๊กเลือก AF7 ก่อนบันทึกข้อมูล',
-          icon: 'warning',
-        });
-        return;
-      }
-  
-      if (!document.getElementById("nameafterset7").value) {
-        Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
-        return;
-      }
-  
-      try {
-        let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-        let payload = {
-          ...product,
-          nameafterset7,
-          dateafterset7: dateafterset,
-          timeafterset7: timeafterset,
-          afterset: afKey
-        };
-  
-        await axios.post(url, payload, config.headers());
-  
-        const aftersetRows = [];
-  
-        let rejectSpecs = [];
-        let firstToolNo = null;
-  
-        specData.forEach((spec, index) => {
-          const tool_no = spec.tool_no?.trim();
-          const isReject = rejectChecked[index];
-          const reject_spec_value = spec.spec_tool_no?.trim();
-  
-          if (isReject && reject_spec_value) {
-            if (!firstToolNo) firstToolNo = tool_no;
-            rejectSpecs.push(reject_spec_value);
-          }
-        });
-  
-        const combinedRejectSpec = rejectSpecs.join(', ');
-  
-        if (rejectSpecs.length > 0 && firstToolNo) {
-          const row = {
-            productId: product.id,
-            tool_no: firstToolNo,
-            shift: product.shift,
-            model: product.model,
-            process: product.process,
-            machine: product.machine,
-            name_setter: product.name,
-            nameafterset7: nameafterset7,
-            afterset7: "AF7",
-            reject_spec7: combinedRejectSpec
-          };
-  
-          aftersetRows.push(row);
-        }
-  
-        if (aftersetRows.length > 0) {
-          const response = await axios.put(
-            config.api_path + "/product7/updateAftersetDetailProduct7",
-            { aftersetRows },
-            config.headers()
-          );
-          console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct7):", response.data);
-        } else {
-          console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
-        }
-  
-        Swal.fire({
-          title: 'บันทึกข้อมูล',
-          text: 'บันทึก After Set 7 แล้ว',
-          icon: 'success',
-          timer: 1500,
-        });
-       window.location.reload();
-      } catch (e) {
-        console.error("❌ ERROR ใน handleSaveAfterSet:", e);
-        Swal.fire({ title: 'error', text: e.message, icon: 'error' });
-      }
-    };
+  const handleSaveAfterSet = async (e, afKey) => {
+    e.preventDefault();
 
- 
+    // console.log("🚀 เริ่ม handleSaveAfterSet");
+    // console.log("🔑 afKey =", afKey);
+    // console.log("🔍 showSpec =", showSpec);
+    // ✅ เช็คว่าเปิด Spec แล้วหรือยัง
+
+    if (!showSpec) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    // ✅ เช็คว่าติ๊ก AF1 หรือยัง
+    if (!af1Checked) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณาติ๊กเลือก AF1 ก่อนบันทึกข้อมูล',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!nameafterset || nameafterset.trim() === "") {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: "กรุณากรอกชื่อในการ AF1",
+        icon: "warning",
+      });
+      return;
+    }
+
+    try {
+
+      const url = config.api_path + "/product/updateAfterSet1";
+      const payload = {
+        ...product,
+        nameafterset,
+        dateafterset,
+        timeafterset,
+        afterset: afKey,
+      };
+
+      // console.log("📦 ส่งข้อมูล product:", payload);
+      await axios.put(url, payload, config.headers());
+
+      const aftersetRows = [];
+
+      // console.log("🔍 เริ่มรวมค่า reject_spec ทั้งหมด");
+
+      let rejectSpecs = [];
+      let firstToolNo = null;
+
+      specData.forEach((spec, index) => {
+        const tool_no = spec.tool_no?.trim();
+        const isReject = rejectChecked[index];
+        const reject_spec_value = spec.spec_tool_no?.trim();
+
+        if (isReject && reject_spec_value) {
+          if (!firstToolNo) firstToolNo = tool_no;
+          rejectSpecs.push(reject_spec_value);
+        }
+      });
+
+      const combinedRejectSpec = rejectSpecs.join(', ');
+
+      if (rejectSpecs.length > 0 && firstToolNo) {
+        const row = {
+          productId: product.id,
+          tool_no: firstToolNo,
+          shift: product.shift,
+          model: product.model,
+          process: product.process,
+          machine: product.machine,
+          name_setter: product.name,
+          nameafterset: nameafterset,
+          afterset: "AF1",
+          reject_spec: combinedRejectSpec
+        };
+
+        // console.log("✅ รวม reject_spec =", combinedRejectSpec);
+        // console.log("✅ สร้าง row เดียวสำหรับ AF2:", row);
+
+        aftersetRows.push(row);
+      }
+
+      // console.log("📤 aftersetRows ที่จะส่งไปยัง API:", aftersetRows);
+
+      if (aftersetRows.length > 0) {
+        const response = await axios.put(
+          config.api_path + "/product1/updateAftersetDetailProduct1",
+          { aftersetRows },
+          config.headers()
+        );
+        console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct1):", response.data);
+      } else {
+        console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
+      }
+
+      Swal.fire({
+        title: 'บันทึกข้อมูล',
+        text: 'บันทึก After Set 1 แล้ว',
+        icon: 'success',
+        timer: 1500,
+      });
+      window.location.reload();
+    } catch (e) {
+      console.error("❌ ERROR ใน handleSaveAfterSet:", e);
+      Swal.fire({ title: 'error', text: e.message, icon: 'error' });
+    }
+  };
+
+  const handleSaveAfterSet_2 = async (e, afKey) => {
+    e.preventDefault();
+
+    // console.log("🚀 เริ่ม handleSaveAfterSet");
+    // console.log("🔑 afKey =", afKey);
+    // console.log("🔍 showSpec =", showSpec);
+    // ✅ เช็คว่าเปิด Spec แล้วหรือยัง
+
+    if (!showSpec) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    // ✅ เช็คว่าติ๊ก AF2 หรือยัง
+    if (!af2Checked) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณาติ๊กเลือก AF2 ก่อนบันทึกข้อมูล',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!document.getElementById("nameafterset2").value) {
+      Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
+      return;
+    }
+
+    try {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+      const url = config.api_path + "/product/updateAfterSet2";
+      const payload = {
+        ...product,
+        nameafterset2,
+        dateafterset2: dateafterset,
+        timeafterset2: timeafterset,
+        afterset: afKey,
+      };
+
+      // console.log("📦 ส่งข้อมูล product:", payload);
+      await axios.put(url, payload, config.headers());
+
+      const aftersetRows = [];
+
+      // console.log("🔍 เริ่มรวมค่า reject_spec ทั้งหมด");
+
+      let rejectSpecs = [];
+      let firstToolNo = null;
+
+      specData.forEach((spec, index) => {
+        const tool_no = spec.tool_no?.trim();
+        const isReject = rejectChecked[index];
+        const reject_spec_value = spec.spec_tool_no?.trim();
+
+        if (isReject && reject_spec_value) {
+          if (!firstToolNo) firstToolNo = tool_no;
+          rejectSpecs.push(reject_spec_value);
+        }
+      });
+
+      const combinedRejectSpec = rejectSpecs.join(', ');
+
+      if (rejectSpecs.length > 0 && firstToolNo) {
+        const row = {
+          productId: product.id,
+          tool_no: firstToolNo,
+          shift: product.shift,
+          model: product.model,
+          process: product.process,
+          machine: product.machine,
+          name_setter: product.name,
+          nameafterset2: nameafterset2,
+          afterset2: "AF2",
+          reject_spec2: combinedRejectSpec
+        };
+
+        // console.log("✅ รวม reject_spec =", combinedRejectSpec);
+        // console.log("✅ สร้าง row เดียวสำหรับ AF2:", row);
+
+        aftersetRows.push(row);
+      }
+
+      // console.log("📤 aftersetRows ที่จะส่งไปยัง API:", aftersetRows);
+
+      if (aftersetRows.length > 0) {
+        const response = await axios.put(
+          config.api_path + "/product2/updateAftersetDetailProduct2",
+          { aftersetRows },
+          config.headers()
+        );
+        console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct2):", response.data);
+      } else {
+        console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
+      }
+
+      Swal.fire({
+        title: 'บันทึกข้อมูล',
+        text: 'บันทึก After Set 2 แล้ว',
+        icon: 'success',
+        timer: 1500,
+      });
+      window.location.reload();
+    } catch (e) {
+      console.error("❌ ERROR ใน handleSaveAfterSet:", e);
+      Swal.fire({ title: 'error', text: e.message, icon: 'error' });
+    }
+  };
+
+  const handleSaveAfterSet_3 = async (e, afKey) => {
+    e.preventDefault();
+
+    // console.log("🚀 เริ่ม handleSaveAfterSet");
+    // console.log("🔑 afKey =", afKey);
+    // console.log("🔍 showSpec =", showSpec);
+    // ✅ เช็คว่าเปิด Spec แล้วหรือยัง
+
+    if (!showSpec) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    // ✅ เช็คว่าติ๊ก AF2 หรือยัง
+    if (!af3Checked) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณาติ๊กเลือก AF3 ก่อนบันทึกข้อมูล',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!document.getElementById("nameafterset3").value) {
+      Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
+      return;
+    }
+
+    try {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+
+      const url = config.api_path + "/product/updateAfterSet3";
+      const payload = {
+        ...product,
+        nameafterset3,
+        dateafterset3: dateafterset,
+        timeafterset3: timeafterset,
+        afterset: afKey,
+      };
+
+      // console.log("📦 ส่งข้อมูล product:", payload);
+      await axios.put(url, payload, config.headers());
+
+      const aftersetRows = [];
+
+      // console.log("🔍 เริ่มรวมค่า reject_spec ทั้งหมด");
+
+      let rejectSpecs = [];
+      let firstToolNo = null;
+
+      specData.forEach((spec, index) => {
+        const tool_no = spec.tool_no?.trim();
+        const isReject = rejectChecked[index];
+        const reject_spec_value = spec.spec_tool_no?.trim();
+
+        if (isReject && reject_spec_value) {
+          if (!firstToolNo) firstToolNo = tool_no;
+          rejectSpecs.push(reject_spec_value);
+        }
+      });
+
+      const combinedRejectSpec = rejectSpecs.join(', ');
+
+      if (rejectSpecs.length > 0 && firstToolNo) {
+        const row = {
+          productId: product.id,
+          tool_no: firstToolNo,
+          shift: product.shift,
+          model: product.model,
+          process: product.process,
+          machine: product.machine,
+          name_setter: product.name,
+          nameafterset3: nameafterset3,
+          afterset3: "AF3",
+          reject_spec3: combinedRejectSpec
+        };
+
+        // console.log("✅ รวม reject_spec =", combinedRejectSpec);
+        // console.log("✅ สร้าง row เดียวสำหรับ AF3:", row);
+
+        aftersetRows.push(row);
+      }
+
+      // console.log("📤 aftersetRows ที่จะส่งไปยัง API:", aftersetRows);
+
+      if (aftersetRows.length > 0) {
+        const response = await axios.put(
+          config.api_path + "/product3/updateAftersetDetailProduct3",
+          { aftersetRows },
+          config.headers()
+        );
+        console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct3):", response.data);
+      } else {
+        console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
+      }
+
+      Swal.fire({
+        title: 'บันทึกข้อมูล',
+        text: 'บันทึก After Set 3 แล้ว',
+        icon: 'success',
+        timer: 1500,
+      });
+      window.location.reload();
+    } catch (e) {
+      console.error("❌ ERROR ใน handleSaveAfterSet:", e);
+      Swal.fire({ title: 'error', text: e.message, icon: 'error' });
+    }
+  };
+  const handleSaveAfterSet_4 = async (e, afKey) => {
+    e.preventDefault();
+
+    if (!showSpec) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!af4Checked) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณาติ๊กเลือก AF4 ก่อนบันทึกข้อมูล',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!document.getElementById("nameafterset4").value) {
+      Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
+      return;
+    }
+
+    try {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+      const url = config.api_path + "/product/updateAfterSet4";
+      const payload = {
+        ...product,
+        nameafterset4,
+        dateafterset4: dateafterset,
+        timeafterset4: timeafterset,
+        afterset: afKey
+      };
+
+      await axios.put(url, payload, config.headers());
+
+      const aftersetRows = [];
+
+      let rejectSpecs = [];
+      let firstToolNo = null;
+
+      specData.forEach((spec, index) => {
+        const tool_no = spec.tool_no?.trim();
+        const isReject = rejectChecked[index];
+        const reject_spec_value = spec.spec_tool_no?.trim();
+
+        if (isReject && reject_spec_value) {
+          if (!firstToolNo) firstToolNo = tool_no;
+          rejectSpecs.push(reject_spec_value);
+        }
+      });
+
+      const combinedRejectSpec = rejectSpecs.join(', ');
+
+      if (rejectSpecs.length > 0 && firstToolNo) {
+        const row = {
+          productId: product.id,
+          tool_no: firstToolNo,
+          shift: product.shift,
+          model: product.model,
+          process: product.process,
+          machine: product.machine,
+          name_setter: product.name,
+          nameafterset4: nameafterset4,
+          afterset4: "AF4",
+          reject_spec4: combinedRejectSpec
+        };
+
+        aftersetRows.push(row);
+      }
+
+      if (aftersetRows.length > 0) {
+        const response = await axios.put(
+          config.api_path + "/product4/updateAftersetDetailProduct4",
+          { aftersetRows },
+          config.headers()
+        );
+        console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct4):", response.data);
+      } else {
+        console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
+      }
+
+      Swal.fire({
+        title: 'บันทึกข้อมูล',
+        text: 'บันทึก After Set 4 แล้ว',
+        icon: 'success',
+        timer: 1500,
+      });
+      window.location.reload();
+    } catch (e) {
+      console.error("❌ ERROR ใน handleSaveAfterSet:", e);
+      Swal.fire({ title: 'error', text: e.message, icon: 'error' });
+    }
+  };
+  const handleSaveAfterSet_5 = async (e, afKey) => {
+    e.preventDefault();
+
+    if (!showSpec) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!af5Checked) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณาติ๊กเลือก AF5 ก่อนบันทึกข้อมูล',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!document.getElementById("nameafterset5").value) {
+      Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
+      return;
+    }
+
+    try {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+      const url = config.api_path + "/product/updateAfterSet5";
+      const payload = {
+        ...product,
+        nameafterset5,
+        dateafterset5: dateafterset,
+        timeafterset5: timeafterset,
+        afterset: afKey
+      };
+
+      await axios.put(url, payload, config.headers());
+
+      const aftersetRows = [];
+
+      let rejectSpecs = [];
+      let firstToolNo = null;
+
+      specData.forEach((spec, index) => {
+        const tool_no = spec.tool_no?.trim();
+        const isReject = rejectChecked[index];
+        const reject_spec_value = spec.spec_tool_no?.trim();
+
+        if (isReject && reject_spec_value) {
+          if (!firstToolNo) firstToolNo = tool_no;
+          rejectSpecs.push(reject_spec_value);
+        }
+      });
+
+      const combinedRejectSpec = rejectSpecs.join(', ');
+
+      if (rejectSpecs.length > 0 && firstToolNo) {
+        const row = {
+          productId: product.id,
+          tool_no: firstToolNo,
+          shift: product.shift,
+          model: product.model,
+          process: product.process,
+          machine: product.machine,
+          name_setter: product.name,
+          nameafterset5: nameafterset5,
+          afterset5: "AF5",
+          reject_spec5: combinedRejectSpec
+        };
+
+        aftersetRows.push(row);
+      }
+
+      if (aftersetRows.length > 0) {
+        const response = await axios.put(
+          config.api_path + "/product5/updateAftersetDetailProduct5",
+          { aftersetRows },
+          config.headers()
+        );
+        console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct5):", response.data);
+      } else {
+        console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
+      }
+
+      Swal.fire({
+        title: 'บันทึกข้อมูล',
+        text: 'บันทึก After Set 5 แล้ว',
+        icon: 'success',
+        timer: 1500,
+      });
+      window.location.reload();
+    } catch (e) {
+      console.error("❌ ERROR ใน handleSaveAfterSet:", e);
+      Swal.fire({ title: 'error', text: e.message, icon: 'error' });
+    }
+  };
+  const handleSaveAfterSet_6 = async (e, afKey) => {
+    e.preventDefault();
+
+    if (!showSpec) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!af6Checked) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณาติ๊กเลือก AF6 ก่อนบันทึกข้อมูล',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!document.getElementById("nameafterset6").value) {
+      Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
+      return;
+    }
+
+    try {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+      const url = config.api_path + "/product/updateAfterSet6";
+      const payload = {
+        ...product,
+        nameafterset6,
+        dateafterset6: dateafterset,
+        timeafterset6: timeafterset,
+        afterset: afKey
+      };
+
+      await axios.put(url, payload, config.headers());
+
+      const aftersetRows = [];
+
+      let rejectSpecs = [];
+      let firstToolNo = null;
+
+      specData.forEach((spec, index) => {
+        const tool_no = spec.tool_no?.trim();
+        const isReject = rejectChecked[index];
+        const reject_spec_value = spec.spec_tool_no?.trim();
+
+        if (isReject && reject_spec_value) {
+          if (!firstToolNo) firstToolNo = tool_no;
+          rejectSpecs.push(reject_spec_value);
+        }
+      });
+
+      const combinedRejectSpec = rejectSpecs.join(', ');
+
+      if (rejectSpecs.length > 0 && firstToolNo) {
+        const row = {
+          productId: product.id,
+          tool_no: firstToolNo,
+          shift: product.shift,
+          model: product.model,
+          process: product.process,
+          machine: product.machine,
+          name_setter: product.name,
+          nameafterset6: nameafterset6,
+          afterset6: "AF6",
+          reject_spec6: combinedRejectSpec
+        };
+
+        aftersetRows.push(row);
+      }
+
+      if (aftersetRows.length > 0) {
+        const response = await axios.put(
+          config.api_path + "/product6/updateAftersetDetailProduct6",
+          { aftersetRows },
+          config.headers()
+        );
+        console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct6):", response.data);
+      } else {
+        console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
+      }
+
+      Swal.fire({
+        title: 'บันทึกข้อมูล',
+        text: 'บันทึก After Set 6 แล้ว',
+        icon: 'success',
+        timer: 1500,
+      });
+      window.location.reload();
+    } catch (e) {
+      console.error("❌ ERROR ใน handleSaveAfterSet:", e);
+      Swal.fire({ title: 'error', text: e.message, icon: 'error' });
+    }
+  };
+  const handleSaveAfterSet_7 = async (e, afKey) => {
+    e.preventDefault();
+
+    if (!showSpec) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณากดปุ่ม "Open Spec" เพื่อโหลดข้อมูลก่อน',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!af7Checked) {
+      Swal.fire({
+        title: 'แจ้งเตือน',
+        text: 'กรุณาติ๊กเลือก AF7 ก่อนบันทึกข้อมูล',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    if (!document.getElementById("nameafterset7").value) {
+      Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
+      return;
+    }
+
+    try {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+
+      const url = config.api_path + "/product/updateAfterSet7";
+      const payload = {
+        ...product,
+        nameafterset7,
+        dateafterset7: dateafterset,
+        timeafterset7: timeafterset,
+        afterset: afKey
+      };
+
+      await axios.put(url, payload, config.headers());
+
+      const aftersetRows = [];
+
+      let rejectSpecs = [];
+      let firstToolNo = null;
+
+      specData.forEach((spec, index) => {
+        const tool_no = spec.tool_no?.trim();
+        const isReject = rejectChecked[index];
+        const reject_spec_value = spec.spec_tool_no?.trim();
+
+        if (isReject && reject_spec_value) {
+          if (!firstToolNo) firstToolNo = tool_no;
+          rejectSpecs.push(reject_spec_value);
+        }
+      });
+
+      const combinedRejectSpec = rejectSpecs.join(', ');
+
+      if (rejectSpecs.length > 0 && firstToolNo) {
+        const row = {
+          productId: product.id,
+          tool_no: firstToolNo,
+          shift: product.shift,
+          model: product.model,
+          process: product.process,
+          machine: product.machine,
+          name_setter: product.name,
+          nameafterset7: nameafterset7,
+          afterset7: "AF7",
+          reject_spec7: combinedRejectSpec
+        };
+
+        aftersetRows.push(row);
+      }
+
+      if (aftersetRows.length > 0) {
+        const response = await axios.put(
+          config.api_path + "/product7/updateAftersetDetailProduct7",
+          { aftersetRows },
+          config.headers()
+        );
+        console.log("✅ ผลลัพธ์จาก API (updateAftersetDetailProduct7):", response.data);
+      } else {
+        console.warn("⚠️ ไม่มี aftersetRows ที่จะส่งไป backend");
+      }
+
+      Swal.fire({
+        title: 'บันทึกข้อมูล',
+        text: 'บันทึก After Set 7 แล้ว',
+        icon: 'success',
+        timer: 1500,
+      });
+      window.location.reload();
+    } catch (e) {
+      console.error("❌ ERROR ใน handleSaveAfterSet:", e);
+      Swal.fire({ title: 'error', text: e.message, icon: 'error' });
+    }
+  };
+
+
+
   const handleSaveCancelRecord = async (e) => {
     e.preventDefault();
 
@@ -1311,28 +1426,21 @@ function ToolNumberSearchTCF(props) {
   const [filteredProducts, setFilteredProducts] = useState([]);
 
 
-  // const handleMCTypeChange = (e) => {
-  //   const selectedValue = e.target.value;
-  //   setSelectedMCType(selectedValue);
-  //   localStorage.setItem('selectedMCType', selectedValue); // บันทึกค่าลงใน LocalStorage
-  // };
+  const handleMCTypeChange = (value) => {
+    setSelectedMCType(value);
+    localStorage.setItem("selectedMCType", value); // บันทึกค่าลงใน LocalStorage
 
-  const handleMCTypeChange = (e) => {
-    const selectedValue = e.target.value;
-    setSelectedMCType(selectedValue);
-    localStorage.setItem("selectedMCType", selectedValue);
-
-    // กำหนดเงื่อนไขการลิ้ง
-    if (selectedValue === "TCL") {
+    // เมื่อกดปุ่มแต่ละปุ่ม ให้ไปที่หน้าเฉพาะ
+    if (value === "TCL") {
       navigate("/toolNumberSearch");
       window.location.reload();
-    } else if (selectedValue === "TD") {
-      navigate("/toolNumberSearchTDlist");
-      window.location.reload();
-    } else if (selectedValue === "TCF") {
+    } else if (value === "TCF") {
       navigate("/toolNumberSearchTCFlist");
       window.location.reload();
-    } else if (selectedValue === "SB") {
+    } else if (value === "TD") {
+      navigate("/toolNumberSearchTDlist");
+      window.location.reload();
+    } else if (value === "SB") {
       navigate("/toolNumberSearchSBlist");
       window.location.reload();
     } else {
@@ -1348,7 +1456,81 @@ function ToolNumberSearchTCF(props) {
 
   }, [selectedMCType, products]);
 
-   const handleSaveNewAuto = async (e) => {
+  //------- Start Add web socket 20-10-25 -------------------------------------------------
+
+  useEffect(() => {
+    const socket = config.socket;
+
+    socket.on("productUpdated", (updatedProduct) => {
+      console.log("🟡 Product updated via socket:", updatedProduct);
+
+      // ✅ อัปเดต state ตาม id ถ้าคุณใช้ list
+      setProducts((prev) =>
+        prev.map((item) => (item.id === updatedProduct.id ? updatedProduct : item))
+      );
+    });
+
+    return () => {
+      socket.off("productUpdated");
+    };
+  }, []);
+
+
+  useEffect(() => {
+    const socket = config.socket;
+
+    // 🔌 Event การเชื่อมต่อ
+    socket.on("connect", () => console.log("✅ Connected to socket:", socket.id));
+    socket.on("disconnect", () => console.log("❌ Disconnected from socket"));
+
+    // 🆕 รับข้อมูลเมื่อมีการเพิ่มรายการใหม่
+    socket.on("productAdded", (newProduct) => {
+      // console.log("🆕 New product:", newProduct);
+      setProducts((prev) => [newProduct, ...prev]);
+      // setTotalItems((prev) => prev + 1);
+
+      if (
+        selectedMCType === "" ||
+        newProduct.machine.startsWith(selectedMCType)
+      ) {
+        setFilteredProducts((prev) => [newProduct, ...prev]);
+      }
+    });
+
+    // 🔄 รับข้อมูลเมื่อมีการแก้ไขรายการ (Contour, Sulfcom)
+    socket.on("productUpdated", (updatedProduct) => {
+      // console.log("🔄 Product updated:", updatedProduct);
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === updatedProduct.id ? updatedProduct : item
+        )
+      );
+      if (
+        selectedMCType === "" ||
+        updatedProduct.machine.startsWith(selectedMCType)
+      ) {
+        setFilteredProducts((prev) =>
+          prev.map((item) =>
+            item.id === updatedProduct.id ? updatedProduct : item
+          )
+        );
+      }
+    });
+
+    return () => {
+      // ✅ ล้าง event ทั้งหมดตอน unmount
+      socket.off("connect");
+      socket.off("disconnect");
+      socket.off("productAdded");
+      socket.off("productUpdated");
+    };
+  }, [selectedMCType]);
+
+
+  //------- End Add web socket 20-10-25  ------------------------------------------------------------
+
+
+  const handleSaveNewAuto = async (e) => {
     e.preventDefault();
     if (!product.area_qc_check) {
       Swal.fire({
@@ -1507,6 +1689,7 @@ function ToolNumberSearchTCF(props) {
     }
   };
 
+
   //------------------------- Auto Tool -----------------------------------------------------------------------
 
   useEffect(() => {
@@ -1588,6 +1771,11 @@ function ToolNumberSearchTCF(props) {
 
   const handleUpdateClick = async () => {
     try {
+      console.log("🔍 เรียก handleUpdateClick สำหรับ product.id =", product?.id);
+      if (!product?.id) {
+        console.warn("⚠️ ไม่มี product.id → ยกเลิกการโหลด specData");
+        return;
+      }
       setSpecData([]);
       const response = await axios.get(
         `${config.api_path}/api/qc-line-input-updateNew/${product.id}`
@@ -1637,6 +1825,7 @@ function ToolNumberSearchTCF(props) {
       handleUpdateClick();
       setShowSpec(true); // แสดง specData
     } catch (error) {
+      console.error("❌ Error ใน openModalContourOverTarget:", error);
     }
   };
 
@@ -1825,21 +2014,60 @@ function ToolNumberSearchTCF(props) {
     }
   }, [specData]);
 
+  // const handleCheckboxChangePassReject = (index, type) => {
+  //   let updatedSpecData = [...specData];
+  //   if (type === "pass") {
+  //     updatedSpecData[index].pass =
+  //       updatedSpecData[index].pass === "Yes" ? "No" : "Yes";
+  //     updatedSpecData[index].reject = "No";
+  //     // console.log(`Pass changed: ${updatedSpecData[index].pass}, Reject: ${updatedSpecData[index].reject}`); // Log ตรวจสอบค่าของ pass และ reject
+  //     setSpecData(updatedSpecData);
+  //   } else if (type === "reject") {
+  //     updatedSpecData[index].reject =
+  //       updatedSpecData[index].reject === "Yes" ? "No" : "Yes";
+  //     updatedSpecData[index].pass = "No";
+  //     // console.log(`Reject changed: ${updatedSpecData[index].reject}, Pass: ${updatedSpecData[index].pass}`); // Log ตรวจสอบค่าของ reject และ pass
+  //     setSpecData(updatedSpecData);
+  //   }
+  // };
+
   const handleCheckboxChangePassReject = (index, type) => {
-    let updatedSpecData = [...specData];
-    if (type === "pass") {
-      updatedSpecData[index].pass =
-        updatedSpecData[index].pass === "Yes" ? "No" : "Yes";
-      updatedSpecData[index].reject = "No";
-      // console.log(`Pass changed: ${updatedSpecData[index].pass}, Reject: ${updatedSpecData[index].reject}`); // Log ตรวจสอบค่าของ pass และ reject
-      setSpecData(updatedSpecData);
-    } else if (type === "reject") {
-      updatedSpecData[index].reject =
-        updatedSpecData[index].reject === "Yes" ? "No" : "Yes";
-      updatedSpecData[index].pass = "No";
-      // console.log(`Reject changed: ${updatedSpecData[index].reject}, Pass: ${updatedSpecData[index].pass}`); // Log ตรวจสอบค่าของ reject และ pass
-      setSpecData(updatedSpecData);
+    const spec = specData?.[index];
+
+    // ✅ QC Equipment Check: เตือนทุกครั้ง + ไม่ให้ติ๊ก
+    if (spec && isQcEquipmentCheck(spec.section_check)) {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: `รายการนี้เป็น ${spec.section_check} (ไม่อนุญาตให้เลือก Pass/Reject ในหน้านี้)`,
+        icon: "warning",
+      });
+      return; // ❌ ไม่ setState => checkbox จะไม่ติด
     }
+
+
+    const updatedSpecData = [...specData];
+    const updatedPassChecked = [...passChecked];
+    const updatedRejectChecked = [...rejectChecked];
+
+    if (type === "pass") {
+      const next = updatedPassChecked[index] !== true;
+      updatedSpecData[index].pass = next ? "Yes" : "No";
+      updatedSpecData[index].reject = "No";
+
+      updatedPassChecked[index] = next;
+      updatedRejectChecked[index] = false;
+    } else if (type === "reject") {
+      const next = updatedRejectChecked[index] !== true;
+      updatedSpecData[index].reject = next ? "Yes" : "No";
+      updatedSpecData[index].pass = "No";
+
+      updatedRejectChecked[index] = next;
+      updatedPassChecked[index] = false;
+    }
+
+    setSpecData(updatedSpecData);
+    setPassChecked(updatedPassChecked);
+    setRejectChecked(updatedRejectChecked);
   };
 
 
@@ -1877,9 +2105,168 @@ function ToolNumberSearchTCF(props) {
 
   //---- Start Edit chart Request Morita 18/04/25 ---------------------------------------------------
 
+  const handleSaveAfterSetUnified = async (e, type) => {
+    e.preventDefault();
+
+    let isChecked = false;
+    let name = "";
+    let date = "";
+    let time = "";
+    let nameField = "";
+    let dateField = "";
+    let timeField = "";
+
+    // กำหนดค่าตามประเภท AF
+    switch (type) {
+      case "AF1":
+        isChecked = af1Checked;
+        name = nameafterset;
+        date = dateafterset;
+        time = timeafterset;
+        nameField = "nameafterset";
+        dateField = "dateafterset";
+        timeField = "timeafterset";
+        break;
+      case "AF2":
+        isChecked = af2Checked;
+        name = nameafterset2;
+        date = dateafterset2;
+        time = timeafterset2;
+        nameField = "nameafterset2";
+        dateField = "dateafterset2";
+        timeField = "timeafterset2";
+        break;
+      case "AF3":
+        isChecked = af3Checked;
+        name = nameafterset3;
+        date = dateafterset2;
+        time = timeafterset2;
+        nameField = "nameafterset3";
+        dateField = "dateafterset3";
+        timeField = "timeafterset3";
+        break;
+      case "AF4":
+        isChecked = af4Checked;
+        name = nameafterset4;
+        date = dateafterset2;
+        time = timeafterset2;
+        nameField = "nameafterset4";
+        dateField = "dateafterset4";
+        timeField = "timeafterset4";
+        break;
+      case "AF5":
+        isChecked = af5Checked;
+        name = nameafterset5;
+        date = dateafterset2;
+        time = timeafterset2;
+        nameField = "nameafterset5";
+        dateField = "dateafterset5";
+        timeField = "timeafterset5";
+        break;
+      case "AF6":
+        isChecked = af6Checked;
+        name = nameafterset6;
+        date = dateafterset2;
+        time = timeafterset2;
+        nameField = "nameafterset6";
+        dateField = "dateafterset6";
+        timeField = "timeafterset6";
+        break;
+      case "AF7":
+        isChecked = af7Checked;
+        name = nameafterset7;
+        date = dateafterset2;
+        time = timeafterset2;
+        nameField = "nameafterset7";
+        dateField = "dateafterset7";
+        timeField = "timeafterset7";
+        break;
+      default:
+        console.error("ไม่รู้จักประเภท AF");
+        return;
+    }
+
+    // เช็กว่าติ๊ก checkbox แล้วหรือยัง
+    if (!isChecked) {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: `กรุณาเลือก ${type}`,
+        icon: "warning",
+      });
+      return;
+    }
+
+    // เช็กว่ากรอกชื่อหรือยัง
+    if (!name || name.trim() === "") {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: `กรุณากรอกชื่อในการ ${type}`,
+        icon: "warning",
+      });
+      return;
+    }
+
+    try {
+      const confirmResult = await Swal.fire({
+        title: "คุณต้องการบันทึกข้อมูลใช่ไหม?",
+        text: `ยืนยันเพื่อบันทึก After Set ${type}`,
+        icon: "question",
+        showCancelButton: true,
+        confirmButtonColor: "#3085d6",
+        cancelButtonColor: "#d33",
+        confirmButtonText: "ยืนยัน",
+        cancelButtonText: "ยกเลิก",
+      });
+
+      if (confirmResult.isConfirmed) {
+        let url = config.api_path + "/product/insert";
+
+        if (product.id !== undefined) {
+          url = config.api_path + "/product/update";
+        }
+
+        // 🔥 เตรียม payload เฉพาะ field ที่เกี่ยวกับ type นั้น ๆ
+        let payload = {
+          ...product,
+          [nameField]: name,
+          [dateField]: date,
+          [timeField]: time,
+        };
+
+        await axios.post(url, payload, config.headers()).then((res) => {
+          if (res.data.message === "success") {
+            Swal.fire({
+              title: "บันทึกข้อมูลสำเร็จ",
+              text: `บันทึก After Set ${type} เรียบร้อยแล้ว`,
+              icon: "success",
+              timer: 1500,
+            }).then(() => {
+              window.location.reload();
+            });
+          }
+        });
+      } else {
+        Swal.fire({
+          title: "ยกเลิกการบันทึก",
+          text: "ข้อมูลยังไม่ถูกบันทึก",
+          icon: "info",
+        });
+      }
+    } catch (e) {
+      Swal.fire({
+        title: "เกิดข้อผิดพลาด",
+        text: e.message,
+        icon: "error",
+      });
+    }
+  };
+
+
+
+
   //---- End Edit chart Request Morita 18/04/25 ---------------------------------------------------
 
-   const closeModalCancelRecord = () => {
+  const closeModalCancelRecord = () => {
     const modalElement = document.getElementById("modalCancelRecord");
     if (modalElement) {
       modalElement.classList.remove("show");
@@ -1892,7 +2279,7 @@ function ToolNumberSearchTCF(props) {
     }
   };
 
-   const closeModalShowAF = () => {
+  const closeModalShowAF = () => {
     const modalElement = document.getElementById("modalShowAF");
     if (modalElement) {
       modalElement.classList.remove("show");
@@ -1914,23 +2301,43 @@ function ToolNumberSearchTCF(props) {
       <Link to="/toolNumber" className="mt-1">
         <i className="fa fa-list ml-3 text-dark" id="icon-search"></i>
       </Link>
+      
+      <div className="row">
+        <div className="col-12 items-per-page-containerSearch mb-3">
+          <label htmlFor="itemsPerPage1" className="form-label1 border-label me-2">
+            SELECT M/C TYPE :
+          </label>
 
-      <div className="col-11">
-        <div className="col-3 items-per-page-containerSearch">
-          <label htmlFor="itemsPerPage1" className="form-label1 border-label me-2">SELECT M/C TYPE :</label>
-          <select
-            id="itemsPerPage1"
-            className="col-5 form-select w-auto ml-2"
-            value={selectedMCType}
-            onChange={handleMCTypeChange}
-            style={{ fontSize: "18px", fontWeight: "bold", color: "red" }} // กำหนดขนาดตัวหนังสือของ select ทั้งหมด
-          >
-            {/* <option style={{ fontWeight: "bold", fontSize: "18px" }} value="">ALL</option> */}
-            <option style={{ fontWeight: "bold", fontSize: "18px" }} value="TCL">TCL</option>
-            <option style={{ fontWeight: "bold", fontSize: "18px" }} value="TCF">TCF</option>
-            <option style={{ fontWeight: "bold", fontSize: "18px" }} value="TD">TD</option>
-            <option style={{ fontWeight: "bold", fontSize: "18px" }} value="SB">SB</option>
-          </select>
+          <div className="btn-group" role="group" aria-label="MC Types">
+            <button
+              type="button"
+              className={`btn ${selectedMCType === "TCL" ? "btn-primary" : "btn-light"} ml-1`}
+              onClick={() => handleMCTypeChange("TCL")}
+            >
+              TCL
+            </button>
+            <button
+              type="button"
+              className={`btn ${selectedMCType === "TCF" ? "btn-primary" : "btn-light"} ml-4`}
+              onClick={() => handleMCTypeChange("TCF")}
+            >
+              TCF
+            </button>
+            <button
+              type="button"
+              className={`btn ${selectedMCType === "TD" ? "btn-primary" : "btn-light"} ml-4`}
+              onClick={() => handleMCTypeChange("TD")}
+            >
+              TD
+            </button>
+            <button
+              type="button"
+              className={`btn ${selectedMCType === "SB" ? "btn-primary" : "btn-light"} ml-4`}
+              onClick={() => handleMCTypeChange("SB")}
+            >
+              SB
+            </button>
+          </div>
         </div>
       </div>
 
@@ -2023,7 +2430,7 @@ function ToolNumberSearchTCF(props) {
                               machine: selectedOption.value,
                             });
                           }}
-                           styles={{
+                          styles={{
                             menu: (provided) => ({
                               ...provided,
                               maxHeight: "150px", // จำกัดความสูงของเมนู dropdown
@@ -2167,8 +2574,8 @@ function ToolNumberSearchTCF(props) {
                           item.afterset_eqm === "Under target"
                           ? "bg-orange text-center"
                           : item.afterset_eqm === 'Request 3pcs'
-                          ? 'bg-yellow text-danger text-center'
-                          : "text-center"
+                            ? 'bg-yellow text-danger text-center'
+                            : "text-center"
                     }`}
                 >
                   {item.afterset && item.nameafterset ? (
@@ -2193,8 +2600,8 @@ function ToolNumberSearchTCF(props) {
                           item.afterset_eqm2 === "Under target"
                           ? "bg-orange text-center"
                           : item.afterset_eqm2 === 'Request 3pcs'
-                          ? 'bg-yellow text-danger text-center'
-                          : "text-center"
+                            ? 'bg-yellow text-danger text-center'
+                            : "text-center"
                     }`}
                 >
                   {item.afterset2 && item.nameafterset2 ? (
@@ -2219,8 +2626,8 @@ function ToolNumberSearchTCF(props) {
                           item.afterset_eqm3 === "Under target"
                           ? "bg-orange text-center"
                           : item.afterset_eqm3 === 'Request 3pcs'
-                          ? 'bg-yellow text-danger text-center'
-                          : "text-center"
+                            ? 'bg-yellow text-danger text-center'
+                            : "text-center"
                     }`}
                 >
                   {item.afterset3 && item.nameafterset3 ? (
@@ -2245,8 +2652,8 @@ function ToolNumberSearchTCF(props) {
                           item.afterset_eqm4 === "Under target"
                           ? "bg-orange text-center"
                           : item.afterset_eqm4 === 'Request 3pcs'
-                          ? 'bg-yellow text-danger text-center'
-                          : "text-center"
+                            ? 'bg-yellow text-danger text-center'
+                            : "text-center"
                     }`}
                 >
                   {item.afterset4 && item.nameafterset4 ? (
@@ -2271,8 +2678,8 @@ function ToolNumberSearchTCF(props) {
                           item.afterset_eqm5 === "Under target"
                           ? "bg-orange text-center"
                           : item.afterset_eqm5 === 'Request 3pcs'
-                          ? 'bg-yellow text-danger text-center'
-                          : "text-center"
+                            ? 'bg-yellow text-danger text-center'
+                            : "text-center"
                     }`}
                 >
                   {item.afterset5 && item.nameafterset5 ? (
@@ -2297,8 +2704,8 @@ function ToolNumberSearchTCF(props) {
                           item.afterset_eqm6 === "Under target"
                           ? "bg-orange text-center"
                           : item.afterset_eqm6 === 'Request 3pcs'
-                          ? 'bg-yellow text-danger text-center'
-                          : "text-center"
+                            ? 'bg-yellow text-danger text-center'
+                            : "text-center"
                     }`}
                 >
                   {item.afterset6 && item.nameafterset6 ? (
@@ -2323,8 +2730,8 @@ function ToolNumberSearchTCF(props) {
                           item.afterset_eqm7 === "Under target"
                           ? "bg-orange text-center"
                           : item.afterset_eqm7 === 'Request 3pcs'
-                          ? 'bg-yellow text-danger text-center'
-                          : "text-center"
+                            ? 'bg-yellow text-danger text-center'
+                            : "text-center"
                     }`}
                 >
                   {item.afterset7 && item.nameafterset7 ? (
@@ -2683,7 +3090,7 @@ function ToolNumberSearchTCF(props) {
                           <br />
 
                           {tool.selected && (
-                            <div className="status-options">
+                            <div className="status-options" id="status-options1">
                               <div>
                                 <input
                                   type="checkbox"
@@ -2837,7 +3244,7 @@ function ToolNumberSearchTCF(props) {
                                           id={`pass-${spec.spec_tool_no}`}
                                           checked={spec.pass === "Yes"}
                                           onChange={() =>
-                                            handleStatusChangeSpec(
+                                            handleSpecToggle(
                                               toolIndex,
                                               specIndex,
                                               "pass"
@@ -2861,7 +3268,7 @@ function ToolNumberSearchTCF(props) {
                                         id={`reject-${spec.spec_tool_no}`}
                                         checked={spec.reject === "Yes"}
                                         onChange={() =>
-                                          handleStatusChangeSpec(
+                                          handleSpecToggle(
                                             toolIndex,
                                             specIndex,
                                             "reject"
@@ -3286,19 +3693,19 @@ function ToolNumberSearchTCF(props) {
                           id="tool-no-array"
                           style={{
                             backgroundColor:
-                             spec.mesering_type === "Contour"
-                                  ? "#fff9cc" // สีเหลืองอ่อน
-                                  : spec.mesering_type === "Sulfcom"
-                                    ? "rgb(150, 235 , 255)" // สีฟ้าอ่อน
-                                    : spec.mesering_type === "Rondcom"
-                                      ? "#ccffcc" // สีเขียวอ่อน
-                                      : spec.mesering_type === "Iseries"
-                                        ? "rgb(107, 181, 251)" // สีเขียวอ่อน
-                              : spec.section_check === "QC Equipment" ||
-                                spec.section_check === "QC In process" ||
-                                spec.section_check === "SPC Check"
-                                ? "#fef7b2"
-                                : "",
+                              spec.mesering_type === "Contour"
+                                ? "#fff9cc" // สีเหลืองอ่อน
+                                : spec.mesering_type === "Sulfcom"
+                                  ? "rgb(150, 235 , 255)" // สีฟ้าอ่อน
+                                  : spec.mesering_type === "Rondcom"
+                                    ? "#ccffcc" // สีเขียวอ่อน
+                                    : spec.mesering_type === "Iseries"
+                                      ? "rgb(107, 181, 251)" // สีเขียวอ่อน
+                                      : spec.section_check === "QC Equipment" ||
+                                        spec.section_check === "QC In process" ||
+                                        spec.section_check === "SPC Check"
+                                        ? "#fef7b2"
+                                        : "",
                             fontWeight: "bold",
                             padding: "10px",
                             borderRadius: "5px",
@@ -3359,7 +3766,7 @@ function ToolNumberSearchTCF(props) {
           <hr className=""></hr>
 
 
-        {/*---- Start Edit chart Request Morita 18/04/25 ------------------------------------------------------------------- */}
+          {/*---- Start Edit chart Request Morita 18/04/25 ------------------------------------------------------------------- */}
 
           <div className="col-2 mt-2">
             <div className="text-bold text-center" id="tool-setter-confirm1">
@@ -3547,7 +3954,6 @@ function ToolNumberSearchTCF(props) {
                       }}
                       checked={af2Checked}
                       type="checkbox"
-                      // id="checkboxPrimaryAF2"
                       name="r2"
                       className={`checkbox ${af2Checked ? "checkbox-blue" : ""}`}
                       disabled={getLockedStatus(2)}
@@ -3721,7 +4127,7 @@ function ToolNumberSearchTCF(props) {
                 )}
                 {!product.nameafterset2 && (
                   <button
-                    // onClick={handleSaveAfterSet2}
+                    // onClick={handleSaveAfterSet_2}
                     onClick={(e) => handleSaveAfterSet_2(e, "AF2")}
                     className="btn btn-primary ml-1"
                   >
@@ -3730,7 +4136,7 @@ function ToolNumberSearchTCF(props) {
                 )}
                 {!product.nameafterset3 && (
                   <button
-                    // onClick={handleSaveAfterSet3}
+                    // onClick={handleSaveAfterSet_3}
                     onClick={(e) => handleSaveAfterSet_3(e, "AF3")}
                     className="btn btn-primary ml-1"
                   >
@@ -3739,7 +4145,7 @@ function ToolNumberSearchTCF(props) {
                 )}
                 {!product.nameafterset4 && (
                   <button
-                    // onClick={handleSaveAfterSet4}
+                    // onClick={handleSaveAfterSet_4}
                     onClick={(e) => handleSaveAfterSet_4(e, "AF4")}
                     className="btn btn-primary ml-1"
                   >
@@ -3836,18 +4242,19 @@ function ToolNumberSearchTCF(props) {
         <div className="btn" id="result-mesering">
           Result Profile & Image
         </div>
-        <div className="row">
+        <div className="row border border-secondary">
           {productImages.length > 0
             ? productImages.map((item) => (
               <div className="col-12" key={item.id}>
-                {/* <div>
-                    <img
-                      src={config.api_path + "/uploads/" + item.imageName}
-                      width="300px"
-                      height="500px"
-                      alt=""
-                    />
-                  </div> */}
+              
+               <div className="d-flex justify-content-end">
+                  <button
+                    className="btn mt-3 fw-bold"
+                    style={{ maxWidth: "200px" }}
+                  >
+                    Detail Tool : {item.tool_number_reference}
+                  </button>
+                </div>
 
                 <button className="btn mt-3" id="mesering">
                   Mesering type : {item.mesering}
@@ -3876,8 +4283,27 @@ function ToolNumberSearchTCF(props) {
                     src={config.api_path + "/uploads/" + item.imageName}
                     alt=""
                   ></iframe>
+
+                  {/* สร้างชื่อไฟล์ใหม่ */}
+
+                  {(() => {
+
+                    return (
+                      <>
+                        <a
+                          href={config.api_path + "/uploads/" + item.imageName}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-success fw-bold mt-2 mb-2 ml-2"
+                        >
+                          ⬇ Download File
+                        </a>
+                      </>
+                    );
+                  })()}
                 </div>
-                <div>{/* {" "} */}</div>
+                <hr></hr>
+
               </div>
             ))
             : ""}
@@ -3912,7 +4338,7 @@ function ToolNumberSearchTCF(props) {
         </div>
       </ModalStartTime>
 
-       <ModalProjector id="modalCancelRecord" title="" modalSize="modal-lg">
+      <ModalProjector id="modalCancelRecord" title="" modalSize="modal-lg">
         <div className="col-12 mt-3">
           <div className="form-group clearfix">
             <div className="d-flex flex-column">
@@ -3967,7 +4393,7 @@ function ToolNumberSearchTCF(props) {
 
       </ModalProjector>
 
-       {/*------ Start Modal show AF ---------------------------------------------------------*/}
+      {/*------ Start Modal show AF ---------------------------------------------------------*/}
       <ModalProjector id="modalShowAF" title="" modalSize="modal-lg">
         <div className="col-12 mt-1">
           <div className="form-group clearfix" id="afterset-change-tool">
@@ -4003,8 +4429,8 @@ function ToolNumberSearchTCF(props) {
                         : product.afterset_eqm === "Over target" || product.afterset_eqm === "Under target"
                           ? "bg-orange text-dark"
                           : product.afterset_eqm === "Request 3pcs"
-                           ? "bg-yellow text-dark"
-                           : ""
+                            ? "bg-yellow text-dark"
+                            : ""
                     }`}
                   style={{ height: "2.5rem", width: "8.5rem" }}
                   value={product.afterset_eqm || ""}
@@ -4057,7 +4483,7 @@ function ToolNumberSearchTCF(props) {
                         ? "bg-warning text-dark"
                         : product.afterset_eqm2 === "Over target" || product.afterset_eqm2 === "Under target"
                           ? "bg-orange text-dark"
-                           : product.afterset_eqm2 === "Request 3pcs"
+                          : product.afterset_eqm2 === "Request 3pcs"
                             ? "bg-yellow text-dark"
                             : ""
                     }`}
@@ -4112,9 +4538,9 @@ function ToolNumberSearchTCF(props) {
                         ? "bg-warning text-dark"
                         : product.afterset_eqm3 === "Over target" || product.afterset_eqm3 === "Under target"
                           ? "bg-orange text-dark"
-                            : product.afterset_eqm3 === "Request 3pcs"
-                             ? "bg-yellow text-dark"
-                             : ""
+                          : product.afterset_eqm3 === "Request 3pcs"
+                            ? "bg-yellow text-dark"
+                            : ""
                     }`}
                   style={{ height: "2.5rem", width: "8.5rem" }}
                   value={product.afterset_eqm3 || ""}
@@ -4169,7 +4595,7 @@ function ToolNumberSearchTCF(props) {
                           ? "bg-orange text-dark"
                           : product.afterset_eqm4 === "Request 3pcs"
                             ? "bg-yellow text-dark"
-                             : ""
+                            : ""
                     }`}
                   style={{ height: "2.5rem", width: "8.5rem" }}
                   value={product.afterset_eqm4 || ""}

@@ -438,11 +438,11 @@ img{
   margin-bottom: 5px; /* เพิ่มระยะห่างระหว่าง label กับ checkbox */
 }
 #label-pass-reject{
-  padding-left: 2.0rem;
+  padding-left: 3.0rem;
 }
 
 #status-pass-reject{
-  margin-left: 2.0rem;
+  margin-left: 1.0rem;
 }
 
 .form-check-label{

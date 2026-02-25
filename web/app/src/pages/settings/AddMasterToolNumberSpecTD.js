@@ -52,6 +52,8 @@ function AddMasterToolNumberSpecTD() {
 
     const [searchResult, setSearchResult] = useState(null); // สร้าง state เก็บผลลัพธ์การค้นหา
 
+    const [file, setFile] = useState(null);
+
     // ตัวเลือกที่จะแสดงใน Select
     const sectionOptions = [
         { value: "Production Check", label: "Production Check" },
@@ -170,8 +172,8 @@ function AddMasterToolNumberSpecTD() {
             document.getElementById("specToolNumber").value === "" ||
             document.getElementById("revControl").value === "" ||
             document.getElementById("sequenceNumber").value === "" ||
-            document.getElementById("partNo").value === "" 
-            
+            document.getElementById("partNo").value === ""
+
         ) {
             Swal.fire({
                 title: "กรุณากรอกข้อมูล",
@@ -516,6 +518,68 @@ function AddMasterToolNumberSpecTD() {
         XLSX.writeFile(workbook, "Exported_Data.xlsx");
     };
 
+    const handleUpload = async (e) => {
+        e?.preventDefault();
+        if (!file) {
+            Swal.fire("⚠️ โปรดเลือกไฟล์ Excel ก่อน");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+            Swal.fire({ title: "กำลังนำเข้า...", didOpen: () => Swal.showLoading() });
+
+            const res = await axios.post(
+                `${config.api_path}/upload-master-tool-spec-td`,
+                formData, config.headers(),
+                // { headers: { "Content-Type": "multipart/form-data" } }
+            );
+
+            Swal.fire({
+                icon: "success",
+                title: "✅ สำเร็จ",
+                text: res.data.message,
+                timer: 4000,
+            });
+
+            window.location.reload();
+        } catch (err) {
+            const data = err?.response?.data;
+
+            // ✅ กรณีหัวตารางไม่ตรง
+            if (err?.response?.status === 400 && data?.details) {
+                const { expected, found, missingInExcel, extraInExcel } = data.details;
+
+                Swal.fire({
+                    icon: "warning",
+                    title: "หัวตารางไม่ตรง",
+                    html: `
+              <div style="text-align:left">
+                <b>Expected (DB):</b><br/>
+                ${(expected || []).join(", ") || "-"}<br/><br/>
+    
+                <b>Found (Excel):</b><br/>
+                ${(found || []).filter(Boolean).join(", ") || "-"}<br/><br/>
+    
+                <b>Missing in Excel:</b><br/>
+                ${(missingInExcel || []).join(", ") || "-"}<br/><br/>
+    
+                <b>Extra in Excel:</b><br/>
+                ${(extraInExcel || []).join(", ") || "-"}
+              </div>
+            `,
+                });
+                return;
+            }
+
+            Swal.fire("❌ ผิดพลาด", data?.message || "ไม่สามารถนำเข้าไฟล์ได้", "error");
+            console.error(err);
+        }
+    };
+
+
 
     return (
         <>
@@ -588,7 +652,7 @@ function AddMasterToolNumberSpecTD() {
                                                 className="col-4 mt-3"
                                                 placeholder="Select Section..."
                                             />
-                                             <input
+                                            <input
                                                 id="sequenceNumber"
                                                 type="number"
                                                 onChange={(e) => setSequence_number_spec(e.target.value)}
@@ -646,8 +710,8 @@ function AddMasterToolNumberSpecTD() {
                                     </div>
                                     <div className="col-12">
                                         <div className="input-group">
-                                           
-                
+
+
                                             <Select
                                                 id="sectionCheck"
                                                 options={sectionOptionsMesering}
@@ -681,6 +745,17 @@ function AddMasterToolNumberSpecTD() {
                                             BACK
                                         </button>
                                     </Link>
+
+                                    <button
+                                        type="button"
+                                        data-toggle="modal"
+                                        data-target="#modalUploadExcel"
+                                        className="btn btn-success ml-3"
+                                    >
+                                        <AiFillFileExcel style={{ marginRight: "5px" }} />
+                                        UPLOAD EXCEL
+                                    </button>
+
                                     <input
                                         type="text"
                                         className="ml-2 text-center"
@@ -811,7 +886,7 @@ function AddMasterToolNumberSpecTD() {
                                 <th className="text-white text-center">Part no</th>
                                 <th className="text-white text-center">Spec center</th>
                                 <th className="text-white text-center">Date control</th>
-                                <th className="text-white text-center">Div</th>                          
+                                <th className="text-white text-center">Div</th>
                                 <th className="text-white text-center">Mesering</th>
                                 <th className="text-white text-center">Password input</th>
                                 <th className="text-white text-center">Action</th>
@@ -836,7 +911,7 @@ function AddMasterToolNumberSpecTD() {
                                         <td className="text-center">{item.part_no}</td>
                                         <td className="text-center">{item.spec_center}</td>
                                         <td className="text-center">{item.date_control}</td>
-                                        <td className="text-center">{item.div_control}</td>                                     
+                                        <td className="text-center">{item.div_control}</td>
                                         <td className="text-center">{item.mesering_type}</td>
                                         <td className="text-center">{item.password_input}</td>
                                         <td className="text-center">
@@ -979,7 +1054,7 @@ function AddMasterToolNumberSpecTD() {
                             onChange={(e) => setDiv_control(e.target.value)}
                         />
                     </div>
-                  
+
                     <div className="col-3 mt-3">
                         <label>Mesering</label>
                         <input
@@ -1000,6 +1075,29 @@ function AddMasterToolNumberSpecTD() {
                     </button>
                 </div>
             </Modal>
+
+            <Modal id="modalUploadExcel" title="" modalSize="modal-lg">
+                <div className="col-12 mb-3 update-part-name">
+                    <h3>UPLOAD MASTER EXCEL</h3>
+                </div>
+
+                <input
+                    type="file"
+                    accept=".xlsx, .xls"
+                    onChange={(e) => setFile(e.target.files[0])}
+                    className="form-control mb-3 col-6"
+                />
+
+                <button
+                    type="button"
+                    className="btn btn-success mt-3 mb-5"
+                    id="export-excel"
+                    onClick={handleUpload}
+                >
+                    🚀 IMPORT MASTER EXCEL TO DATABASE
+                </button>
+            </Modal>
+
         </>
     );
 }

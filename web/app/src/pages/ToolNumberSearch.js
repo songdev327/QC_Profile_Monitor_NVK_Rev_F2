@@ -159,6 +159,45 @@ function ToolNumberSearch(props) {
 
   const navigate = useNavigate();
 
+  const isQcEquipmentCheck = (v) =>
+    String(v || "").trim() === "QC Equipment";
+
+  const isQcLineCheck = (v) =>
+    String(v || "").trim() === "QC Line Check";
+
+  const handleSpecToggle = (toolIndex, specIndex, status) => {
+    const spec = toolNumbers?.[toolIndex]?.specs?.[specIndex];
+
+    // ถ้าหา spec ไม่เจอ ให้ใช้ของเดิมไปก่อน (กัน error)
+    if (!spec) {
+      handleStatusChangeSpec(toolIndex, specIndex, status);
+      return;
+    }
+
+    // ✅ ถ้าเป็น QC Equipment Check: เตือนทุกครั้ง + ไม่ให้ติ๊ก
+    if (isQcEquipmentCheck(spec.section_check)) {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: "รายการนี้เป็น QC Equipment (ไม่อนุญาตให้เลือก Pass/Reject ในหน้านี้)",
+        icon: "warning",
+      });
+      return; // ❌ ไม่เรียก handleStatusChangeSpec -> checkbox จะไม่เปลี่ยน
+    }
+
+    // ✅ QC Line Check: เตือนทุกครั้ง แต่อนุญาตให้ติ๊กได้
+    if (isQcLineCheck(spec.section_check)) {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: "รายการนี้เป็น QC Line Check (ไม่อนุญาตให้เลือก Pass/Reject ในหน้านี้)",
+        icon: "warning",
+      });
+      return; // สำคัญ: stop ไว้ก่อน เพราะเราจะอัปเดตใน then()
+    }
+
+    // ✅ กรณีปกติให้ทำงานเหมือนเดิม
+    handleStatusChangeSpec(toolIndex, specIndex, status);
+  };
+
   const [checkboxValues, setCheckboxValues] = useState({
     oil: false,
     air: false,
@@ -434,6 +473,8 @@ function ToolNumberSearch(props) {
       return '#ff9966'; // orange
     } else if (status === 'Under target') {
       return '#ff9966'; // orange
+    } else if (status === 'Request 3pcs') {
+      return '#ff9966'; // orange
     } else {
       return 'black'; // default color for undefined statuses
     }
@@ -569,23 +610,28 @@ function ToolNumberSearch(props) {
       return;
     }
 
-    if (!document.getElementById("nameafterset").value) {
-      Swal.fire({ title: 'แจ้งเตือน', text: 'กรุณากรอกชื่อในการ After set', icon: 'warning' });
+    if (!nameafterset || nameafterset.trim() === "") {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: "กรุณากรอกชื่อในการ AF1",
+        icon: "warning",
+      });
       return;
     }
 
     try {
-      let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-      let payload = {
+
+      const url = config.api_path + "/product/updateAfterSet1";
+      const payload = {
         ...product,
         nameafterset,
-        dateafterset: dateafterset,
-        timeafterset: timeafterset,
-        afterset: afKey
+        dateafterset,
+        timeafterset,
+        afterset: afKey,
       };
 
       // console.log("📦 ส่งข้อมูล product:", payload);
-      await axios.post(url, payload, config.headers());
+      await axios.put(url, payload, config.headers());
 
       const aftersetRows = [];
 
@@ -686,17 +732,28 @@ function ToolNumberSearch(props) {
     }
 
     try {
-      let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-      let payload = {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+      const url = config.api_path + "/product/updateAfterSet2";
+      const payload = {
         ...product,
         nameafterset2,
         dateafterset2: dateafterset,
         timeafterset2: timeafterset,
-        afterset: afKey
+        afterset: afKey,
       };
 
       // console.log("📦 ส่งข้อมูล product:", payload);
-      await axios.post(url, payload, config.headers());
+      await axios.put(url, payload, config.headers());
 
       const aftersetRows = [];
 
@@ -797,17 +854,29 @@ function ToolNumberSearch(props) {
     }
 
     try {
-      let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-      let payload = {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+
+      const url = config.api_path + "/product/updateAfterSet3";
+      const payload = {
         ...product,
         nameafterset3,
         dateafterset3: dateafterset,
         timeafterset3: timeafterset,
-        afterset: afKey
+        afterset: afKey,
       };
 
       // console.log("📦 ส่งข้อมูล product:", payload);
-      await axios.post(url, payload, config.headers());
+      await axios.put(url, payload, config.headers());
 
       const aftersetRows = [];
 
@@ -901,8 +970,19 @@ function ToolNumberSearch(props) {
     }
 
     try {
-      let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-      let payload = {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+      const url = config.api_path + "/product/updateAfterSet4";
+      const payload = {
         ...product,
         nameafterset4,
         dateafterset4: dateafterset,
@@ -910,7 +990,7 @@ function ToolNumberSearch(props) {
         afterset: afKey
       };
 
-      await axios.post(url, payload, config.headers());
+      await axios.put(url, payload, config.headers());
 
       const aftersetRows = [];
 
@@ -997,8 +1077,19 @@ function ToolNumberSearch(props) {
     }
 
     try {
-      let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-      let payload = {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+      const url = config.api_path + "/product/updateAfterSet5";
+      const payload = {
         ...product,
         nameafterset5,
         dateafterset5: dateafterset,
@@ -1006,7 +1097,7 @@ function ToolNumberSearch(props) {
         afterset: afKey
       };
 
-      await axios.post(url, payload, config.headers());
+      await axios.put(url, payload, config.headers());
 
       const aftersetRows = [];
 
@@ -1093,8 +1184,19 @@ function ToolNumberSearch(props) {
     }
 
     try {
-      let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-      let payload = {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+      const url = config.api_path + "/product/updateAfterSet6";
+      const payload = {
         ...product,
         nameafterset6,
         dateafterset6: dateafterset,
@@ -1102,7 +1204,7 @@ function ToolNumberSearch(props) {
         afterset: afKey
       };
 
-      await axios.post(url, payload, config.headers());
+      await axios.put(url, payload, config.headers());
 
       const aftersetRows = [];
 
@@ -1189,8 +1291,20 @@ function ToolNumberSearch(props) {
     }
 
     try {
-      let url = product.id ? config.api_path + '/product/update' : config.api_path + '/product/insert';
-      let payload = {
+
+      // ✅ Update only
+      if (!product?.id) {
+        Swal.fire({
+          title: "Error",
+          text: "ไม่พบ product.id (ต้องมี ID ก่อนถึงจะ Update ได้) กรุณารีเฟรช/เลือกข้อมูลใหม่",
+          icon: "error",
+        });
+        return;
+      }
+
+
+      const url = config.api_path + "/product/updateAfterSet7";
+      const payload = {
         ...product,
         nameafterset7,
         dateafterset7: dateafterset,
@@ -1198,7 +1312,7 @@ function ToolNumberSearch(props) {
         afterset: afKey
       };
 
-      await axios.post(url, payload, config.headers());
+      await axios.put(url, payload, config.headers());
 
       const aftersetRows = [];
 
@@ -1312,34 +1426,28 @@ function ToolNumberSearch(props) {
   const [filteredProducts, setFilteredProducts] = useState([]);
 
 
-  // const handleMCTypeChange = (e) => {
-  //   const selectedValue = e.target.value;
-  //   setSelectedMCType(selectedValue);
-  //   localStorage.setItem('selectedMCType', selectedValue); // บันทึกค่าลงใน LocalStorage
-  // };
+  const handleMCTypeChange = (value) => {
+    setSelectedMCType(value);
+    localStorage.setItem("selectedMCType", value); // บันทึกค่าลงใน LocalStorage
 
-  const handleMCTypeChange = (e) => {
-    const selectedValue = e.target.value;
-    setSelectedMCType(selectedValue);
-    localStorage.setItem("selectedMCType", selectedValue);
-
-    // กำหนดเงื่อนไขการลิ้ง
-    if (selectedValue === "TCL") {
+    // เมื่อกดปุ่มแต่ละปุ่ม ให้ไปที่หน้าเฉพาะ
+    if (value === "TCL") {
       navigate("/toolNumberSearch");
       window.location.reload();
-    } else if (selectedValue === "TD") {
-      navigate("/toolNumberSearchTDlist");
-      window.location.reload();
-    } else if (selectedValue === "TCF") {
+    } else if (value === "TCF") {
       navigate("/toolNumberSearchTCFlist");
       window.location.reload();
-    } else if (selectedValue === "SB") {
+    } else if (value === "TD") {
+      navigate("/toolNumberSearchTDlist");
+      window.location.reload();
+    } else if (value === "SB") {
       navigate("/toolNumberSearchSBlist");
       window.location.reload();
     } else {
       console.log("No specific navigation for the selected value.");
     }
   };
+
 
   useEffect(() => {
     const filtered = products.filter(item => {
@@ -1348,6 +1456,79 @@ function ToolNumberSearch(props) {
     setFilteredProducts(filtered);
 
   }, [selectedMCType, products]);
+
+  //------- Start Add web socket 20-10-25 -------------------------------------------------
+
+  useEffect(() => {
+    const socket = config.socket;
+
+    socket.on("productUpdated", (updatedProduct) => {
+      console.log("🟡 Product updated via socket:", updatedProduct);
+
+      // ✅ อัปเดต state ตาม id ถ้าคุณใช้ list
+      setProducts((prev) =>
+        prev.map((item) => (item.id === updatedProduct.id ? updatedProduct : item))
+      );
+    });
+
+    return () => {
+      socket.off("productUpdated");
+    };
+  }, []);
+
+
+  useEffect(() => {
+    const socket = config.socket;
+
+    // 🔌 Event การเชื่อมต่อ
+    socket.on("connect", () => console.log("✅ Connected to socket:", socket.id));
+    socket.on("disconnect", () => console.log("❌ Disconnected from socket"));
+
+    // 🆕 รับข้อมูลเมื่อมีการเพิ่มรายการใหม่
+    socket.on("productAdded", (newProduct) => {
+      // console.log("🆕 New product:", newProduct);
+      setProducts((prev) => [newProduct, ...prev]);
+      // setTotalItems((prev) => prev + 1);
+
+      if (
+        selectedMCType === "" ||
+        newProduct.machine.startsWith(selectedMCType)
+      ) {
+        setFilteredProducts((prev) => [newProduct, ...prev]);
+      }
+    });
+
+    // 🔄 รับข้อมูลเมื่อมีการแก้ไขรายการ (Contour, Sulfcom)
+    socket.on("productUpdated", (updatedProduct) => {
+      // console.log("🔄 Product updated:", updatedProduct);
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === updatedProduct.id ? updatedProduct : item
+        )
+      );
+      if (
+        selectedMCType === "" ||
+        updatedProduct.machine.startsWith(selectedMCType)
+      ) {
+        setFilteredProducts((prev) =>
+          prev.map((item) =>
+            item.id === updatedProduct.id ? updatedProduct : item
+          )
+        );
+      }
+    });
+
+    return () => {
+      // ✅ ล้าง event ทั้งหมดตอน unmount
+      socket.off("connect");
+      socket.off("disconnect");
+      socket.off("productAdded");
+      socket.off("productUpdated");
+    };
+  }, [selectedMCType]);
+
+
+  //------- End Add web socket 20-10-25  ------------------------------------------------------------
 
 
   const handleSaveNewAuto = async (e) => {
@@ -1834,21 +2015,60 @@ function ToolNumberSearch(props) {
     }
   }, [specData]);
 
+  // const handleCheckboxChangePassReject = (index, type) => {
+  //   let updatedSpecData = [...specData];
+  //   if (type === "pass") {
+  //     updatedSpecData[index].pass =
+  //       updatedSpecData[index].pass === "Yes" ? "No" : "Yes";
+  //     updatedSpecData[index].reject = "No";
+  //     // console.log(`Pass changed: ${updatedSpecData[index].pass}, Reject: ${updatedSpecData[index].reject}`); // Log ตรวจสอบค่าของ pass และ reject
+  //     setSpecData(updatedSpecData);
+  //   } else if (type === "reject") {
+  //     updatedSpecData[index].reject =
+  //       updatedSpecData[index].reject === "Yes" ? "No" : "Yes";
+  //     updatedSpecData[index].pass = "No";
+  //     // console.log(`Reject changed: ${updatedSpecData[index].reject}, Pass: ${updatedSpecData[index].pass}`); // Log ตรวจสอบค่าของ reject และ pass
+  //     setSpecData(updatedSpecData);
+  //   }
+  // };
+
   const handleCheckboxChangePassReject = (index, type) => {
-    let updatedSpecData = [...specData];
-    if (type === "pass") {
-      updatedSpecData[index].pass =
-        updatedSpecData[index].pass === "Yes" ? "No" : "Yes";
-      updatedSpecData[index].reject = "No";
-      // console.log(`Pass changed: ${updatedSpecData[index].pass}, Reject: ${updatedSpecData[index].reject}`); // Log ตรวจสอบค่าของ pass และ reject
-      setSpecData(updatedSpecData);
-    } else if (type === "reject") {
-      updatedSpecData[index].reject =
-        updatedSpecData[index].reject === "Yes" ? "No" : "Yes";
-      updatedSpecData[index].pass = "No";
-      // console.log(`Reject changed: ${updatedSpecData[index].reject}, Pass: ${updatedSpecData[index].pass}`); // Log ตรวจสอบค่าของ reject และ pass
-      setSpecData(updatedSpecData);
+    const spec = specData?.[index];
+
+    // ✅ QC Equipment Check: เตือนทุกครั้ง + ไม่ให้ติ๊ก
+    if (spec && isQcEquipmentCheck(spec.section_check)) {
+      Swal.fire({
+        title: "แจ้งเตือน",
+        text: `รายการนี้เป็น ${spec.section_check} (ไม่อนุญาตให้เลือก Pass/Reject ในหน้านี้)`,
+        icon: "warning",
+      });
+      return; // ❌ ไม่ setState => checkbox จะไม่ติด
     }
+
+
+    const updatedSpecData = [...specData];
+    const updatedPassChecked = [...passChecked];
+    const updatedRejectChecked = [...rejectChecked];
+
+    if (type === "pass") {
+      const next = updatedPassChecked[index] !== true;
+      updatedSpecData[index].pass = next ? "Yes" : "No";
+      updatedSpecData[index].reject = "No";
+
+      updatedPassChecked[index] = next;
+      updatedRejectChecked[index] = false;
+    } else if (type === "reject") {
+      const next = updatedRejectChecked[index] !== true;
+      updatedSpecData[index].reject = next ? "Yes" : "No";
+      updatedSpecData[index].pass = "No";
+
+      updatedRejectChecked[index] = next;
+      updatedPassChecked[index] = false;
+    }
+
+    setSpecData(updatedSpecData);
+    setPassChecked(updatedPassChecked);
+    setRejectChecked(updatedRejectChecked);
   };
 
 
@@ -2083,22 +2303,43 @@ function ToolNumberSearch(props) {
         <i className="fa fa-list ml-3 text-dark" id="icon-search"></i>
       </Link>
 
-      <div className="col-11">
-        <div className="col-3 items-per-page-containerSearch">
-          <label htmlFor="itemsPerPage1" className="form-label1 border-label me-2">SELECT M/C TYPE :</label>
-          <select
-            id="itemsPerPage1"
-            className="col-5 form-select w-auto ml-2"
-            value={selectedMCType}
-            onChange={handleMCTypeChange}
-            style={{ fontSize: "18px", fontWeight: "bold", color: "red" }} // กำหนดขนาดตัวหนังสือของ select ทั้งหมด
-          >
-            {/* <option style={{ fontWeight: "bold", fontSize: "18px" }} value="">ALL</option> */}
-            <option style={{ fontWeight: "bold", fontSize: "18px" }} value="TCL">TCL</option>
-            <option style={{ fontWeight: "bold", fontSize: "18px" }} value="TCF">TCF</option>
-            <option style={{ fontWeight: "bold", fontSize: "18px" }} value="TD">TD</option>
-            <option style={{ fontWeight: "bold", fontSize: "18px" }} value="SB">SB</option>
-          </select>
+
+      <div className="row">
+        <div className="col-12 items-per-page-containerSearch mb-3">
+          <label htmlFor="itemsPerPage1" className="form-label1 border-label me-2">
+            SELECT M/C TYPE :
+          </label>
+
+          <div className="btn-group" role="group" aria-label="MC Types">
+            <button
+              type="button"
+              className={`btn ${selectedMCType === "TCL" ? "btn-primary" : "btn-light"} ml-1`}
+              onClick={() => handleMCTypeChange("TCL")}
+            >
+              TCL
+            </button>
+            <button
+              type="button"
+              className={`btn ${selectedMCType === "TCF" ? "btn-primary" : "btn-light"} ml-4`}
+              onClick={() => handleMCTypeChange("TCF")}
+            >
+              TCF
+            </button>
+            <button
+              type="button"
+              className={`btn ${selectedMCType === "TD" ? "btn-primary" : "btn-light"} ml-4`}
+              onClick={() => handleMCTypeChange("TD")}
+            >
+              TD
+            </button>
+            <button
+              type="button"
+              className={`btn ${selectedMCType === "SB" ? "btn-primary" : "btn-light"} ml-4`}
+              onClick={() => handleMCTypeChange("SB")}
+            >
+              SB
+            </button>
+          </div>
         </div>
       </div>
 
@@ -3005,7 +3246,7 @@ function ToolNumberSearch(props) {
                                           id={`pass-${spec.spec_tool_no}`}
                                           checked={spec.pass === "Yes"}
                                           onChange={() =>
-                                            handleStatusChangeSpec(
+                                            handleSpecToggle(
                                               toolIndex,
                                               specIndex,
                                               "pass"
@@ -3029,7 +3270,7 @@ function ToolNumberSearch(props) {
                                         id={`reject-${spec.spec_tool_no}`}
                                         checked={spec.reject === "Yes"}
                                         onChange={() =>
-                                          handleStatusChangeSpec(
+                                          handleSpecToggle(
                                             toolIndex,
                                             specIndex,
                                             "reject"
@@ -4003,19 +4244,21 @@ function ToolNumberSearch(props) {
         <div className="btn" id="result-mesering">
           Result Profile & Image
         </div>
-        <div className="row">
+
+        <div className="row border border-secondary">
           {productImages.length > 0
             ? productImages.map((item) => (
               <div className="col-12" key={item.id}>
-                {/* <div>
-                    <img
-                      src={config.api_path + "/uploads/" + item.imageName}
-                      width="300px"
-                      height="500px"
-                      alt=""
-                    />
-                  </div> */}
-
+    
+                 <div className="d-flex justify-content-end">
+                  <button
+                    className="btn mt-3 fw-bold"
+                    style={{ maxWidth: "200px" }}
+                  >
+                    Detail Tool : {item.tool_number_reference}
+                  </button>
+                </div>
+                
                 <button className="btn mt-3" id="mesering">
                   Mesering type : {item.mesering}
                 </button>
@@ -4062,11 +4305,13 @@ function ToolNumberSearch(props) {
                     );
                   })()}
                 </div>
-                <div>{/* {" "} */}</div>
+                <hr></hr>
+
               </div>
             ))
             : ""}
         </div>
+
       </Modal>
 
       <ModalStartTime id="modalProductStartTimeEQM" title="" modalSize="modal-lg">

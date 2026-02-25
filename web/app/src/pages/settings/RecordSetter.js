@@ -19,6 +19,13 @@ function RecordSetter() {
     const [startDate, setStartDate] = useState("");
     const [endDate, setEndDate] = useState("");
 
+    // ✅ เพิ่มตรงนี้
+    const cleanCell = (v) => {
+        if (v === null || v === undefined) return undefined;
+        if (typeof v === "string" && v.trim() === "") return undefined;
+        return v;
+    };
+
     const fetchDataSearch = async () => {
         try {
             if (!startDate || !endDate) {
@@ -67,106 +74,125 @@ function RecordSetter() {
         window.location.reload();
     };
 
-  const downloadExcel = () => {
-  if (products.length === 0) {
-    Swal.fire({
-      title: "ไม่มีข้อมูล",
-      text: "กรุณาค้นหาข้อมูลก่อน",
-      icon: "warning",
-    });
-    return;
-  }
+    const downloadExcel = () => {
+        if (products.length === 0) {
+            Swal.fire({
+                title: "ไม่มีข้อมูล",
+                text: "กรุณาค้นหาข้อมูลก่อน",
+                icon: "warning",
+            });
+            return;
+        }
 
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.aoa_to_sheet([]);
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet([]);
 
-  const headers = [
-  "Date", "Shift", "Model", "Process",
-  "MC Type", "MC No.", // ✅ แยก 2 คอลัมน์
-  "Tool", "Reject Time",
-  "AF Chg", "Adj 1st", "Adj 2st", "Adj 3st", "Adj 4st", "Adj 5st", "Adj 6st", "Adj 7st",
-  "Spec 1", "Spec 2", "Spec 3", "Spec 4", "Spec 5", "Spec 6", "Spec 7"
-];
+        const headers = [
+            "Date", "Shift", "Model", "Process",
+            "MC Type", "MC No.", // ✅ แยก 2 คอลัมน์
+            "Tool", "Reject Time",
+            "AF Chg", "Adj 1st", "Adj 2st", "Adj 3st", "Adj 4st", "Adj 5st", "Adj 6st", "Adj 7st",
+            "Spec 1", "Spec 2", "Spec 3", "Spec 4", "Spec 5", "Spec 6", "Spec 7"
+        ];
 
-  XLSX.utils.sheet_add_aoa(ws, [headers], { origin: "A1" });
+        XLSX.utils.sheet_add_aoa(ws, [headers], { origin: "A1" });
 
-  // 🌀 หมุนแนวข้อความของหัวตาราง (แนวตั้ง)
-  headers.forEach((col, i) => {
-    const cellRef = XLSX.utils.encode_cell({ r: 0, c: i });
-    if (!ws[cellRef]) return;
-    ws[cellRef].s = {
-      alignment: {
-        textRotation: 90, // หมุน 90 องศาให้เป็นแนวตั้ง
-        vertical: "center",
-        horizontal: "center",
-        wrapText: true
-      },
-      font: {
-        bold: true
-      },
-      fill: {
-        fgColor: { rgb: i >= 7 && i <= 14 ? "FFFF99" : i >= 15 ? "CCFFCC" : "FFFFFF" } // แยกสีพื้นหลังตามภาพ
-      },
-      border: {
-        top: { style: "thin", color: { rgb: "000000" } },
-        bottom: { style: "thin", color: { rgb: "000000" } },
-        left: { style: "thin", color: { rgb: "000000" } },
-        right: { style: "thin", color: { rgb: "000000" } }
-      }
+        // 🌀 หมุนแนวข้อความของหัวตาราง (แนวตั้ง)
+        headers.forEach((col, i) => {
+            const cellRef = XLSX.utils.encode_cell({ r: 0, c: i });
+            if (!ws[cellRef]) return;
+            ws[cellRef].s = {
+                alignment: {
+                    textRotation: 90, // หมุน 90 องศาให้เป็นแนวตั้ง
+                    vertical: "center",
+                    horizontal: "center",
+                    wrapText: true
+                },
+                font: {
+                    bold: true
+                },
+                fill: {
+                    fgColor: { rgb: i >= 7 && i <= 15 ? "FFFF99" : i >= 16 ? "CCFFCC" : "FFFFFF" } // แยกสีพื้นหลังตามภาพ
+                },
+                border: {
+                    top: { style: "thin", color: { rgb: "000000" } },
+                    bottom: { style: "thin", color: { rgb: "000000" } },
+                    left: { style: "thin", color: { rgb: "000000" } },
+                    right: { style: "thin", color: { rgb: "000000" } }
+                }
+            };
+        });
+
+        // ฟังก์ชันแยก machine เช่น SB-02 → [SB, 2]
+        const splitMachine = (machineStr) => {
+            if (!machineStr) return ["", ""];
+
+            const parts = machineStr.split("-");
+            const type = parts[0] || "";
+            const number = parts[1] || "";
+            return [type, parseInt(number)];
+        };
+
+        const dataRows = products.map((item) => {
+            const [mcType, mcNo] = splitMachine(item.machine);
+
+            return [
+                new Date(item.createdAt).toLocaleDateString("en-GB"),
+                item.shift,
+                item.model,
+                item.process,
+                mcType,           // ✅ คอลัมน์ใหม่ MC Type
+                mcNo,             // ✅ คอลัมน์ใหม่ MC No.
+                item.tool_no,
+                item.reject_count,
+
+                // item.name_setter,
+                // item.nameafterset,
+                // item.nameafterset2,
+                // item.nameafterset3,
+                // item.nameafterset4,
+                // item.nameafterset5,
+                // item.nameafterset6,
+                // item.nameafterset7,
+                // item.reject_spec,
+                // item.reject_spec2,
+                // item.reject_spec3,
+                // item.reject_spec4,
+                // item.reject_spec5,
+                // item.reject_spec6,
+                // item.reject_spec7
+
+                cleanCell(item.name_setter),
+                cleanCell(item.nameafterset),
+                cleanCell(item.nameafterset2),
+                cleanCell(item.nameafterset3),
+                cleanCell(item.nameafterset4),
+                cleanCell(item.nameafterset5),
+                cleanCell(item.nameafterset6),
+                cleanCell(item.nameafterset7),
+
+                cleanCell(item.reject_spec),
+                cleanCell(item.reject_spec2),
+                cleanCell(item.reject_spec3),
+                cleanCell(item.reject_spec4),
+                cleanCell(item.reject_spec5),
+                cleanCell(item.reject_spec6),
+                cleanCell(item.reject_spec7),
+
+            ];
+        });
+
+        XLSX.utils.sheet_add_aoa(ws, dataRows, { origin: -1 });
+
+        // ตั้งความกว้างคอลัมน์ให้ดูสวยงาม
+        ws["!cols"] = headers.map(() => ({ wpx: 40 })); // แต่ละคอลัมน์กว้าง 40px
+
+        XLSX.utils.book_append_sheet(wb, ws, "Setter Records");
+
+        const excelBuffer = XLSX.write(wb, { bookType: "xlsx", type: "array", cellStyles: true });
+        const blob = new Blob([excelBuffer], { type: "application/octet-stream" });
+        saveAs(blob, "setter_records_vertical.xlsx");
     };
-  });
-
- // ฟังก์ชันแยก machine เช่น SB-02 → [SB, 2]
-const splitMachine = (machineStr) => {
-  if (!machineStr) return ["", ""];
-
-  const parts = machineStr.split("-");
-  const type = parts[0] || "";
-  const number = parts[1] || "";
-  return [type, parseInt(number)];
-};
-
-const dataRows = products.map((item) => {
-  const [mcType, mcNo] = splitMachine(item.machine);
-
-  return [
-    new Date(item.createdAt).toLocaleDateString("en-GB"),
-    item.shift,
-    item.model,
-    item.process,
-    mcType,           // ✅ คอลัมน์ใหม่ MC Type
-    mcNo,             // ✅ คอลัมน์ใหม่ MC No.
-    item.tool_no || "",
-    item.reject_count || "",
-    item.name_setter || "",
-    item.nameafterset || "",
-    item.nameafterset2 || "",
-    item.nameafterset3 || "",
-    item.nameafterset4 || "",
-    item.nameafterset5 || "",
-    item.nameafterset6 || "",
-    item.nameafterset7 || "",
-    item.reject_spec || "",
-    item.reject_spec2 || "",
-    item.reject_spec3 || "",
-    item.reject_spec4 || "",
-    item.reject_spec5 || "",
-    item.reject_spec6 || "",
-    item.reject_spec7 || ""
-  ];
-});
-  XLSX.utils.sheet_add_aoa(ws, dataRows, { origin: -1 });
-
-  // ตั้งความกว้างคอลัมน์ให้ดูสวยงาม
-  ws["!cols"] = headers.map(() => ({ wpx: 40 })); // แต่ละคอลัมน์กว้าง 40px
-
-  XLSX.utils.book_append_sheet(wb, ws, "Setter Records");
-
-  const excelBuffer = XLSX.write(wb, { bookType: "xlsx", type: "array", cellStyles: true });
-  const blob = new Blob([excelBuffer], { type: "application/octet-stream" });
-  saveAs(blob, "setter_records_vertical.xlsx");
-};
-
 
 
     return (
